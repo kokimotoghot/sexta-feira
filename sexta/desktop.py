@@ -281,8 +281,18 @@ def main() -> None:
     orb.show()
     bridge.caption.emit("Sexta-Feira online. Diga 'Sexta' para falar comigo, senhor.")
 
-    loop = VoiceLoop(bridge)
-    loop.start()
+    loop: VoiceLoop | None = None
+    if voice.has_microphone():
+        loop = VoiceLoop(bridge)
+        loop.start()
+    else:
+        log.warning("Nenhum microfone encontrado; escuta por voz desativada")
+        QTimer.singleShot(
+            600,
+            lambda: bridge.caption.emit(
+                "Microfone nao encontrado, senhor. Use o painel web ou o menu 'Digitar comando'."
+            ),
+        )
 
     def ask_text() -> None:
         text, ok = QInputDialog.getText(None, "Sexta-Feira", "O que o senhor deseja?")
@@ -306,7 +316,9 @@ def main() -> None:
     tray = QSystemTrayIcon(tray_icon())
     menu = QMenu()
     act_listen = QAction("Ouvir agora (sem dizer 'Sexta')")
-    act_listen.triggered.connect(loop.force.set)
+    act_listen.setEnabled(loop is not None)
+    if loop is not None:
+        act_listen.triggered.connect(loop.force.set)
     act_text = QAction("Digitar comando...")
     act_text.triggered.connect(ask_text)
     act_panel = QAction("Abrir painel web")
@@ -323,7 +335,8 @@ def main() -> None:
     tray.show()
 
     app.exec()
-    loop.stop.set()
+    if loop is not None:
+        loop.stop.set()
 
 
 if __name__ == "__main__":

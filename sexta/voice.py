@@ -173,6 +173,19 @@ def edge_mp3(text: str, voice: str | None = None) -> bytes:
     return asyncio.run(_run())
 
 
+def has_microphone() -> bool:
+    """True se existir pelo menos um dispositivo de entrada de audio."""
+    try:
+        import sounddevice as sd
+
+        devices = sd.query_devices()
+        if isinstance(devices, dict):
+            devices = [devices]
+        return any(int(d.get("max_input_channels", 0) or 0) > 0 for d in devices)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: float = 6.0) -> np.ndarray:
     """Grava do microfone com corte por silencio. Devolve float32 mono 16 kHz."""
     import sounddevice as sd
