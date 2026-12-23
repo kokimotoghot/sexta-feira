@@ -234,6 +234,9 @@ def start_in_thread(host: str | None = None, port: int | None = None):
         host=host or config.HOST,
         port=port or config.PORT,
         log_level="warning",
+        # sem console (pythonw/atalho do desktop) o formatador colorido do uvicorn
+        # quebra ao ler sys.stdout; usamos apenas o log em arquivo da Sexta.
+        log_config=None,
     )
     server = uvicorn.Server(cfg)
     threading.Thread(target=server.run, daemon=True, name="sexta-web").start()

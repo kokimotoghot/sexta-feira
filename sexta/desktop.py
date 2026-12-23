@@ -45,6 +45,7 @@ class Bridge(QObject):
 
     state = pyqtSignal(str)   # idle | listening | thinking | speaking
     caption = pyqtSignal(str)
+    listen_requested = pyqtSignal()
 
 
 class VoiceLoop(threading.Thread):
@@ -121,9 +122,18 @@ class VoiceLoop(threading.Thread):
 
 
 class Orb(QWidget):
-    """A orbe flutuante: arrastavel, sempre no topo, animada por estado."""
+    """Orbe flutuante: vidro escuro, aneis animados e cor por estado.
 
-    SIZE = 170
+    Clique = falar agora; arrastar = mover pela tela.
+    """
+
+    SIZE = 136
+    PALETTE = {
+        "idle": (232, 72, 84),        # carmim
+        "listening": (64, 200, 255),  # ciano
+        "thinking": (176, 132, 255),  # violeta
+        "speaking": (255, 152, 72),   # ambar
+    }
 
     def __init__(self, bridge: Bridge, caption: "Caption") -> None:
         super().__init__(
@@ -134,77 +144,151 @@ class Orb(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Sexta-Feira — clique para falar, arraste para mover")
         self.bridge = bridge
         self.caption = caption
         self.mode = "idle"
         self.angle = 0.0
         self.phase = 0.0
-        self._drag: QPointF | None = None
+        self._hover = False
+        self._col = [float(v) for v in self.PALETTE["idle"]]
+        self._press_global: QPointF | None = None
+        self._drag_offset: QPointF | None = None
+        self._dragged = False
         bridge.state.connect(self.set_mode)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
         screen = QApplication.primaryScreen().availableGeometry()
-        self.move(screen.right() - self.SIZE - 40, screen.bottom() - self.SIZE - 120)
+        self.move(screen.right() - self.SIZE - 28, screen.bottom() - self.SIZE - 96)
 
     def set_mode(self, mode: str) -> None:
-        self.mode = mode
+        self.mode = mode if mode in self.PALETTE else "idle"
 
     def _tick(self) -> None:
-        speed = {"idle": 0.6, "listening": 2.2, "thinking": 5.0, "speaking": 3.2}.get(self.mode, 1.0)
+        speed = {"idle": 0.5, "listening": 2.6, "thinking": 5.2, "speaking": 3.0}.get(self.mode, 0.7)
         self.angle = (self.angle + speed) % 360
-        self.phase += 0.12
+        self.phase += 0.11
+        target = self.PALETTE.get(self.mode, self.PALETTE["idle"])
+        for i in range(3):
+            self._col[i] += (target[i] - self._col[i]) * 0.16
         self.update()
+
+    @staticmethod
+    def _rgba(rgb: tuple[float, float, float], alpha: float) -> QColor:
+        return QColor(int(rgb[0]), int(rgb[1]), int(rgb[2]), max(0, min(255, int(alpha))))
 
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        c = self.SIZE / 2
-        pulse = 1.0 + (0.09 if self.mode == "speaking" else 0.05) * math.sin(
-            self.phase * (2.0 if self.mode in ("speaking", "listening") else 0.6)
-        )
-        r = self.SIZE * 0.30 * pulse
-        # aneis girando
-        for i, (rr, alpha, w) in enumerate(((0.46, 60, 2.0), (0.40, 35, 1.2))):
-            p.setPen(QPen(QColor(255, 60, 50, alpha), w))
-            rect = QRectF(c - self.SIZE * rr, c - self.SIZE * rr, self.SIZE * rr * 2, self.SIZE * rr * 2)
-            start = int((self.angle * (1 if i == 0 else -1)) * 16)
-            p.drawArc(rect, start, 110 * 16)
-            p.drawArc(rect, start + 180 * 16, 110 * 16)
-        # nucleo
-        g = QRadialGradient(QPointF(c - r * 0.35, c - r * 0.35), r * 1.6)
-        g.setColorAt(0.0, QColor(255, 210, 205))
-        g.setColorAt(0.45, QColor(255, 59, 48))
-        g.setColorAt(0.85, QColor(120, 15, 10))
-        g.setColorAt(1.0, QColor(60, 5, 5, 220))
-        p.setBrush(g)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(QPointF(c, c), r, r)
-        # brilho externo
-        glow = QRadialGradient(QPointF(c, c), r * 2.4)
-        glow.setColorAt(0.55, QColor(255, 59, 48, 0))
-        glow.setColorAt(0.8, QColor(255, 59, 48, 40 if self.mode != "idle" else 22))
-        glow.setColorAt(1.0, QColor(255, 59, 48, 0))
-        p.setBrush(glow)
-        p.drawEllipse(QPointF(c, c), r * 2.4, r * 2.4)
+        s = self.SIZE
+        c = QPointF(s / 2, s / 2)
+        col = (self._col[0], self._col[1], self._col[2])
+        active = self.mode != "idle"
+        breathe = math.sin(self.phase * (1.8 if active else 0.7))
 
-    # arrastar
+        # halo externo suave na cor do estado
+        halo_r = s * 0.5
+        halo = QRadialGradient(c, halo_r)
+        halo.setColorAt(0.0, self._rgba(col, 0))
+        halo.setColorAt(0.55, self._rgba(col, 46 if active else 26))
+        halo.setColorAt(0.78, self._rgba(col, 62 if self._hover else (34 if active else 18)))
+        halo.setColorAt(1.0, self._rgba(col, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(halo)
+        p.drawEllipse(c, halo_r, halo_r)
+
+        # anel externo fixo bem fino
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 26), 1.0))
+        p.drawEllipse(c, s * 0.435, s * 0.435)
+
+        # arcos girando
+        arc_r = s * 0.425
+        rect = QRectF(c.x() - arc_r, c.y() - arc_r, arc_r * 2, arc_r * 2)
+        p.setPen(QPen(self._rgba(col, 215), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        a = int(self.angle * 16)
+        p.drawArc(rect, a, 70 * 16)
+        p.drawArc(rect, a + 180 * 16, 70 * 16)
+        inner_r = s * 0.385
+        rect2 = QRectF(c.x() - inner_r, c.y() - inner_r, inner_r * 2, inner_r * 2)
+        p.setPen(QPen(QColor(255, 255, 255, 48), 1.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        b = -int(self.angle * 0.7 * 16)
+        p.drawArc(rect2, b, 46 * 16)
+        p.drawArc(rect2, b + 180 * 16, 46 * 16)
+
+        # corpo de vidro escuro
+        body_r = s * 0.335
+        body = QRadialGradient(QPointF(c.x() - body_r * 0.35, c.y() - body_r * 0.4), body_r * 1.9)
+        body.setColorAt(0.0, QColor(54, 58, 74, 245))
+        body.setColorAt(0.55, QColor(24, 26, 36, 245))
+        body.setColorAt(1.0, QColor(9, 10, 16, 250))
+        p.setBrush(body)
+        p.setPen(QPen(QColor(255, 255, 255, 36), 1.1))
+        p.drawEllipse(c, body_r, body_r)
+
+        # reflexo sutil no topo do vidro
+        hi = QRadialGradient(QPointF(c.x() - body_r * 0.32, c.y() - body_r * 0.42), body_r * 0.9)
+        hi.setColorAt(0.0, QColor(255, 255, 255, 70))
+        hi.setColorAt(0.5, QColor(255, 255, 255, 12))
+        hi.setColorAt(1.0, QColor(255, 255, 255, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(hi)
+        p.drawEllipse(c, body_r - 1.5, body_r - 1.5)
+
+        # nucleo luminoso pulsante
+        amp = 0.07 if self.mode in ("speaking", "listening") else 0.035
+        core_r = s * 0.145 * (1.0 + amp * breathe)
+        light = (min(255.0, col[0] + 40), min(255.0, col[1] + 40), min(255.0, col[2] + 40))
+        dark = (col[0] * 0.35, col[1] * 0.35, col[2] * 0.35)
+        core = QRadialGradient(QPointF(c.x() - core_r * 0.3, c.y() - core_r * 0.35), core_r * 2.1)
+        core.setColorAt(0.0, QColor(255, 255, 255, 235))
+        core.setColorAt(0.32, self._rgba(light, 245))
+        core.setColorAt(0.75, self._rgba(col, 235))
+        core.setColorAt(1.0, self._rgba(dark, 230))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(core)
+        p.drawEllipse(c, core_r, core_r)
+
+    # interacao: clique fala, arrastar move
+    def enterEvent(self, _ev) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _ev) -> None:
+        self._hover = False
+        self.update()
+
     def mousePressEvent(self, ev) -> None:
-        self._drag = ev.globalPosition() - QPointF(self.frameGeometry().topLeft())
+        if ev.button() == Qt.MouseButton.LeftButton:
+            self._press_global = ev.globalPosition()
+            self._drag_offset = ev.globalPosition() - QPointF(self.frameGeometry().topLeft())
+            self._dragged = False
 
     def mouseMoveEvent(self, ev) -> None:
-        if self._drag is not None:
-            self.move((ev.globalPosition() - self._drag).toPoint())
+        if self._drag_offset is None or self._press_global is None:
+            return
+        delta = ev.globalPosition() - self._press_global
+        if not self._dragged and (abs(delta.x()) + abs(delta.y())) > 6:
+            self._dragged = True
+        if self._dragged:
+            self.move((ev.globalPosition() - self._drag_offset).toPoint())
             self.caption.follow(self)
 
-    def mouseReleaseEvent(self, _ev) -> None:
-        self._drag = None
+    def mouseReleaseEvent(self, ev) -> None:
+        was_drag = self._dragged
+        self._drag_offset = None
+        self._press_global = None
+        self._dragged = False
+        if ev.button() == Qt.MouseButton.LeftButton and not was_drag:
+            self.bridge.listen_requested.emit()
 
 
 class Caption(QWidget):
-    """Legenda discreta sob a orbe; some sozinha alguns segundos depois."""
+    """Legenda em pilula escura sob a orbe; some sozinha alguns segundos depois."""
 
-    W, H = 440, 64
+    W, H = 520, 88
 
     def __init__(self, bridge: Bridge) -> None:
         super().__init__(
@@ -217,39 +301,73 @@ class Caption(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(self.W, self.H)
         self.label = QLabel("", self)
-        self.label.setGeometry(10, 8, self.W - 20, self.H - 16)
+        self.label.setGeometry(22, 10, self.W - 44, self.H - 20)
         self.label.setWordWrap(True)
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setFont(QFont("Segoe UI", 9))
-        self.label.setStyleSheet("color: #ffd8d5; background: transparent;")
+        self.label.setFont(QFont("Segoe UI", 10))
+        self.label.setStyleSheet("color: #f3f5fa; background: transparent;")
         bridge.caption.connect(self.show_text)
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self.hide)
 
+    def paintEvent(self, _ev) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(0.5, 0.5, self.W - 1, self.H - 1)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(10, 12, 18, 238))
+        p.drawRoundedRect(rect, 20, 20)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 28), 1.0))
+        p.drawRoundedRect(rect, 20, 20)
+
     def show_text(self, text: str) -> None:
         self.label.setText(text[:240])
         self.show()
         self.raise_()
-        self._hide_timer.start(9000)
+        self._hide_timer.start(10000)
 
     def follow(self, orb: Orb) -> None:
         g = orb.frameGeometry()
-        self.move(g.center().x() - self.W // 2, g.bottom())
+        x = max(8, min(g.center().x() - self.W // 2, QApplication.primaryScreen().availableGeometry().right() - self.W - 8))
+        y = min(g.bottom() + 4, QApplication.primaryScreen().availableGeometry().bottom() - self.H - 8)
+        self.move(x, y)
 
 
 def tray_icon() -> QIcon:
-    pix = QPixmap(32, 32)
+    pix = QPixmap(64, 64)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    g = QRadialGradient(QPointF(14, 13), 22)
-    g.setColorAt(0.0, QColor(255, 200, 195))
-    g.setColorAt(0.5, QColor(255, 59, 48))
-    g.setColorAt(1.0, QColor(90, 8, 5))
-    p.setBrush(g)
+    c = QPointF(32, 32)
+    accent = QColor(232, 72, 84)
+    halo = QRadialGradient(c, 31)
+    halo.setColorAt(0.0, accent)
+    halo.setColorAt(0.65, accent)
+    halo.setColorAt(1.0, QColor(232, 72, 84, 0))
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(QRectF(4, 4, 24, 24))
+    p.setBrush(halo)
+    p.drawEllipse(c, 31, 31)
+    body = QRadialGradient(QPointF(24, 22), 36)
+    body.setColorAt(0.0, QColor(62, 66, 84))
+    body.setColorAt(0.55, QColor(24, 26, 36))
+    body.setColorAt(1.0, QColor(9, 10, 16))
+    p.setBrush(body)
+    p.drawEllipse(c, 22, 22)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(QColor(255, 255, 255, 40), 1.5))
+    p.drawEllipse(c, 27, 27)
+    p.setPen(QPen(accent, 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawArc(QRectF(5, 5, 54, 54), 30 * 16, 80 * 16)
+    p.drawArc(QRectF(5, 5, 54, 54), 210 * 16, 80 * 16)
+    core = QRadialGradient(QPointF(30, 29), 14)
+    core.setColorAt(0.0, QColor(255, 235, 233))
+    core.setColorAt(0.45, QColor(245, 96, 104))
+    core.setColorAt(1.0, QColor(110, 20, 28))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(core)
+    p.drawEllipse(c, 8.5, 8.5)
     p.end()
     return QIcon(pix)
 
@@ -293,6 +411,16 @@ def main() -> None:
                 "Microfone nao encontrado, senhor. Use o painel web ou o menu 'Digitar comando'."
             ),
         )
+
+    def on_listen_request() -> None:
+        if loop is not None:
+            loop.force.set()
+        else:
+            bridge.caption.emit(
+                "Microfone indisponivel, senhor. Use 'Digitar comando...' ou o painel web."
+            )
+
+    bridge.listen_requested.connect(on_listen_request)
 
     def ask_text() -> None:
         text, ok = QInputDialog.getText(None, "Sexta-Feira", "O que o senhor deseja?")
