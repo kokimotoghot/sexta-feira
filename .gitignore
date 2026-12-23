@@ -1,0 +1,25 @@
+# Segredos e dados locais (NUNCA commitar)
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-*
+*.log
+*.onnx
+*.onnx.json
+logs/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Sistema
+.DS_Store
+Thumbs.db
+node_modules/

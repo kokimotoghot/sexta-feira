@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0b10" />
+  <meta name="description" content="Sexta-Feira — assistente de IA pessoal estilo JARVIS" />
+  <title>Sexta-Feira</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main>
+    <div id="orb" title="Clique para falar">
+      <div class="ring"></div><div class="ring r2"></div><div class="core"></div>
+    </div>
+    <h1>Sexta-Feira</h1>
+    <p id="state">Clique na orbe ou aperte o microfone para falar</p>
+
+    <div id="log"></div>
+
+    <form id="form">
+      <input id="text" placeholder="Ou escreva aqui..." autocomplete="off" />
+      <button type="submit" id="send">Enviar</button>
+      <button type="button" id="mic" title="Falar">🎤</button>
+    </form>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

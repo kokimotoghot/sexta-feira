@@ -1,0 +1,62 @@
+:root {
+  --red: #ff3b30;
+  --dark: #0b0b10;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at 50% 30%, #1a0a0e 0%, var(--dark) 60%);
+  color: #ececf1;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  display: flex;
+  justify-content: center;
+}
+main { width: min(760px, 94vw); padding: 28px 0 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+h1 { margin: 0; font-size: 22px; letter-spacing: 4px; text-transform: uppercase; color: #ffb3ad; font-weight: 600; }
+#state { margin: 0; color: #8a8a99; font-size: 13px; min-height: 18px; text-align: center; }
+
+#orb { position: relative; width: 170px; height: 170px; cursor: pointer; margin-top: 4px; }
+#orb .core {
+  position: absolute; inset: 40px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffd0cc, var(--red) 45%, #6b0f0a 80%);
+  box-shadow: 0 0 45px 10px rgba(255, 59, 48, .45), inset 0 0 30px rgba(0, 0, 0, .55);
+  transition: transform .2s;
+}
+#orb .ring {
+  position: absolute; inset: 22px; border-radius: 50%;
+  border: 2px solid rgba(255, 59, 48, .35); animation: spin 9s linear infinite;
+}
+#orb .ring.r2 { inset: 6px; border-color: rgba(255, 59, 48, .15); animation-duration: 14s; animation-direction: reverse; }
+#orb.listening .core { animation: pulse .9s ease-in-out infinite; }
+#orb.thinking .ring { animation-duration: 1.2s; }
+#orb.speaking .core { animation: pulse .45s ease-in-out infinite; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+#log { width: 100%; flex: 1; min-height: 220px; max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 2px; }
+.msg { padding: 9px 13px; border-radius: 12px; font-size: 14px; line-height: 1.45; max-width: 92%; white-space: pre-wrap; }
+.msg.user { align-self: flex-end; background: #26262f; }
+.msg.bot { align-self: flex-start; background: rgba(255, 59, 48, .12); border: 1px solid rgba(255, 59, 48, .25); }
+.msg.tool { align-self: flex-start; background: #14141a; border: 1px dashed #33333f; color: #9a9aa8; font-size: 12px; font-family: Consolas, monospace; }
+.msg.err { align-self: center; color: #ff8a80; font-size: 13px; }
+
+form { width: 100%; display: flex; gap: 8px; }
+#text { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid #2e2e3a; background: #14141a; color: inherit; font-size: 14px; outline: none; }
+#text:focus { border-color: var(--red); }
+button { padding: 11px 16px; border-radius: 10px; border: 0; background: #2a2a35; color: inherit; font-size: 14px; cursor: pointer; }
+button:hover { background: #353542; }
+#send { background: var(--red); color: #fff; }
+#send:hover { background: #ff5f55; }
+#mic.on { background: var(--red); animation: pulse .9s infinite; }
+
+@media (max-width: 520px) {
+  main { padding-top: 16px; }
+  #orb { width: 130px; height: 130px; }
+  #orb .core { inset: 30px; }
+  #orb .ring { inset: 16px; }
+  #orb .ring.r2 { inset: 4px; }
+  h1 { font-size: 18px; }
+  #log { min-height: 160px; max-height: 42vh; }
+}

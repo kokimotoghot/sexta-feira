@@ -1,0 +1,23 @@
+services:
+  sexta-feira:
+    build: .
+    container_name: sexta-feira
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    env_file:
+      - .env
+    environment:
+      SEXTA_HOME: /data
+      SEXTA_HOST: 0.0.0.0
+      SEXTA_PORT: "8100"
+      # Para o cerebro local dentro do compose, aponte para o host:
+      # OLLAMA_HOST: http://host.docker.internal:11434
+    volumes:
+      - sexta_data:/data
+    # Descomente no Linux para acessar um Ollama rodando no host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+volumes:
+  sexta_data:

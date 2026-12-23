@@ -1,0 +1,243 @@
+# Sexta-Feira
+
+> Assistente pessoal de IA estilo JARVIS/FRIDAY, híbrido (nuvem + local), com voz masculina em português do Brasil, ferramentas reais no PC, memória de longo prazo e uma ponte para integrar com os seus outros programas.
+
+**Sexta-Feira** é um agente que você chama (por voz ou texto) e que resolve: pesquisa na web, mexe em arquivos, roda comandos, abre programas, lê documentos, usa o navegador, captura a tela, lembra de fatos, agenda lembretes, avisa no Windows e conversa com o seu outro software. O cérebro principal fica na nuvem (NVIDIA NIM, grátis) com fallback automático para outros provedores e para um modelo local via Ollama.
+
+---
+
+## Recursos
+
+- **Cérebro com fallback**: NVIDIA NIM (principal, grátis) → OpenRouter → Gemini → Ollama local. Se a nuvem falhar, ela não fica muda.
+- **Voz**: escuta local com `faster-whisper`; fala local masculina com `Piper` (`pt_BR-faber-medium`) ou voz masculina do Edge TTS (`pt-BR-AntonioNeural`).
+- **Palavra de ativação**: diga **"Sexta"** ou **"Sexta-Feira"** — sem tocar em nada.
+- **Orbe flutuante** no desktop (arrastável, sempre no topo) + ícone na bandeja + legenda do que ela ouviu/respondeu.
+- **Equipe de especialistas**: orquestrador delega para pesquisador, programador, revisor, navegador, operador e analista.
+- **Ferramentas reais** (25+): terminal PowerShell, leitura/gravação de arquivos, abrir apps/URLs, busca web, leitura de páginas, navegador real (Playwright), PDF/Word/Excel, área de transferência, screenshot, mouse/teclado, memória, lembretes e notificações.
+- **Memória em camadas** em SQLite: perfil, preferências, fatos, projetos, histórico de conversa e lembretes.
+- **Lembretes e proatividade**: agendador em segundo plano dispara toast no Windows + webhook.
+- **Painel web/PWA**: conversa por voz no navegador, instalável no celular (quando exposta com HTTPS).
+- **Ponte de integração**: API REST autenticada + webhook de saída para o seu outro programa (inclusive um app no Vercel).
+- **Bot do Telegram** opcional para controlar a Sexta de qualquer lugar (com lista de chats autorizados).
+- **Segurança**: comandos destrutivos bloqueados por padrão, token de API, tokens nunca vão para o Git.
+
+---
+
+## Instalação rápida (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -ApiKey "SUA_CHAVE_NVIDIA"
+```
+
+Com cérebro local (Ollama + `qwen3.5:2b`, ~2 GB):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -ApiKey "SUA_CHAVE_NVIDIA" -WithOllama
+```
+
+O script instala o `uv`, instala a Sexta-Feira como ferramenta global (com extras), cria `~/.sexta/.env`, baixa a voz local e (opcional) o Ollama.
+
+### Instalação manual (qualquer sistema)
+
+```bash
+# 1. uv (se ainda não tiver): https://docs.astral.sh/uv/
+# 2. Instale com os extras completos
+uv tool install --force "sexta-feira[full] @ git+https://github.com/kokimotoghot/sexta-feira.git"
+
+# 3. Configure
+mkdir -p ~/.sexta
+cp .env.example ~/.sexta/.env    # edite e coloque NVIDIA_API_KEY=...
+sexta voice-download
+```
+
+Sua chave grátis da NVIDIA: <https://build.nvidia.com> (Developer Program / API key `nvapi-...`).
+
+---
+
+## Uso
+
+```bash
+sexta ask "pesquise as noticias de hoje e me resuma"   # uma pergunta e sai
+sexta chat                                              # conversa no terminal
+sexta listen                                            # fala uma frase no microfone
+sexta say "Bom dia, senhor."                            # testa a voz local
+sexta serve                                             # painel web + API em http://127.0.0.1:8100
+sexta desktop                                           # orbe flutuante + bandeja + voz + painel
+sexta telegram                                          # bot do Telegram
+sexta doctor                                            # diagnóstico de provedores, voz e integrações
+sexta tools                                             # lista ferramentas
+sexta remember "Gosto de café sem açúcar" --layer preferencia
+sexta browser-install                                   # baixa o Chromium do Playwright
+```
+
+No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"*, *"Sexta, pesquise X e salve em um arquivo"*, *"Sexta, me lembre em 20 minutos de tirar o café"*.
+
+No **painel web** (`sexta serve`): abra <http://127.0.0.1:8100> — clique na orbe ou no microfone, ou digite. Funciona como PWA no celular quando o painel estiver acessível em HTTPS.
+
+---
+
+## Configuração (`.env`)
+
+Na raiz do repositório (modo desenvolvimento) ou em `~/.sexta/.env` (instalado).
+
+| Variável | Para que serve |
+|---|---|
+| `NVIDIA_API_KEY` | Chave grátis da NVIDIA NIM (cérebro principal) |
+| `SEXTA_MODEL` | Modelo NVIDIA (padrão `nvidia/nemotron-3.5-lightning-30b-a3b`) |
+| `SEXTA_PROVIDER` | `auto` (padrão), `nvidia`, `openrouter`, `gemini` ou `ollama` |
+| `OPENROUTER_API_KEY` / `SEXTA_OPENROUTER_MODEL` | Fallback opcional na OpenRouter (padrão `openrouter/free`) |
+| `GEMINI_API_KEY` / `SEXTA_GEMINI_MODEL` | Fallback opcional no Google Gemini (endpoint compatível OpenAI) |
+| `OLLAMA_HOST` / `SEXTA_OLLAMA_MODEL` | Cérebro local (padrão `http://127.0.0.1:11434`, `qwen3.5:2b`) |
+| `SEXTA_VOICE` | Voz Edge TTS masculina (padrão `pt-BR-AntonioNeural`) |
+| `SEXTA_PIPER_VOICE` | Voz local masculina (padrão `pt_BR-faber-medium`) |
+| `SEXTA_STT_MODEL` | Modelo Whisper local (`tiny`, `base`, `small`, `medium`) |
+| `SEXTA_HOST` / `SEXTA_PORT` | Endereço do painel/API (padrão `127.0.0.1:8100`) |
+| `SEXTA_API_TOKEN` | Token exigido em `/api/v1/*` (envie em `X-API-Key`) |
+| `SEXTA_WEBHOOK_URL` | URL que a Sexta chama quando precisa avisar/ordenar outro programa |
+| `SEXTA_TELEGRAM_TOKEN` | Token do bot (@BotFather) |
+| `SEXTA_TELEGRAM_ALLOWED_IDS` | Chat IDs autorizados no bot (separe por vírgula) |
+| `SEXTA_TELEGRAM_VOICE` | `1` para responder também por áudio no Telegram |
+| `SEXTA_ALLOW_DANGEROUS` | `1` libera ações destrutivas (apagar arquivos, comandos perigosos) |
+| `SEXTA_HOME` | Pasta de dados/config (padrão: raiz do repo ou `~/.sexta`) |
+
+### Cérebro local (Ollama)
+
+```bash
+# instale em https://ollama.com e depois:
+ollama pull qwen3.5:2b
+```
+
+Com a RTX 2050 (4 GB) o `qwen3.5:2b` roda bem e cobre comandos simples/offline. Tarefas pesadas continuam na nuvem. O fallback é automático: nuvem → … → Ollama.
+
+---
+
+## Ponte com o seu outro programa
+
+A Sexta-Feira foi feita para conversar com qualquer outro software (um app web no Vercel, um bot, um script, um backend). A integração tem **dois sentidos**:
+
+### 1) Seu programa → Sexta-Feira (API REST)
+
+Se `SEXTA_API_TOKEN` estiver definido, envie o header `X-API-Key: <token>`. CORS está liberado para chamadas de navegador.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| `POST` | `/api/v1/command` | Manda um comando em linguagem natural: `{"text": "...", "session": "meu-app"}` → `{"ok": true, "reply": "..."}` |
+| `POST` | `/api/v1/notify` | Pede para a Sexta avisar você: `{"title": "...", "message": "..."}` (toast + webhook) |
+| `POST` | `/api/v1/reminder` | Agenda lembrete: `{"text": "pagar boleto", "when": "2h"}` |
+| `GET` | `/api/v1/reminders` | Lista lembretes pendentes |
+| `DELETE` | `/api/v1/reminders/{id}` | Cancela lembrete |
+| `POST` | `/api/v1/webhook-test` | Testa o envio para `SEXTA_WEBHOOK_URL` |
+| `GET` | `/api/v1/status` | Provedores, ferramentas e papéis |
+| `GET` | `/health` | Status público simples |
+
+Exemplo (PowerShell ou terminal):
+
+```bash
+curl -X POST http://127.0.0.1:8100/api/v1/command \
+  -H "Content-Type: application/json" -H "X-API-Key: SEU_TOKEN" \
+  -d '{"text": "abra o navegador e pesquise sobre carros eletricos", "session": "meu-app"}'
+```
+
+### 2) Sexta-Feira → seu programa (webhook)
+
+Configure `SEXTA_WEBHOOK_URL=https://seu-app.vercel.app/api/sexta-webhook`. Quando a Sexta precisar avisar/ordenar algo (lembrete, `notify`, pedido do agente), ela faz:
+
+```http
+POST <SEXTA_WEBHOOK_URL>
+X-Sexta-Event: notify        # notify | reminder | external | ping
+Content-Type: application/json
+
+{
+  "source": "sexta-feira",
+  "event": "notify",
+  "ts": 1766450000.0,
+  "title": "Sexta-Feira",
+  "message": "O build terminou, senhor."
+}
+```
+
+No seu app (ex.: rota de API no Vercel) basta receber esse POST, validar um segredo combinado (ex.: um campo no payload ou header) e agir: mostrar notificação, disparar automação, atualizar dashboard etc.
+
+### O que vou precisar quando o seu outro programa estiver no ar
+
+1. **URL pública** dele (Vercel) e **URL/endereço público** da Sexta-Feira (túnel ou servidor) para os dois se falarem.
+2. **Contrato do webhook**: qual rota do seu app recebe o POST e qual formato de JSON você quer.
+3. **Formato das ordens**: quais ações seu app aceita (ex.: `{"action": "abrir_tarefa", "id": 123}`) — a Sexta usa `notify`/webhook ou uma ferramenta dedicada que eu adiciono.
+4. **Autenticação**: um segredo compartilhado (header ou campo) para validar as chamadas dos dois lados.
+5. **Quem inicia**: se quem manda é você pelo app (app → `/api/v1/command`) ou se a Sexta precisa iniciar (webhook), ou os dois.
+
+---
+
+## Nuvem / acesso remoto
+
+O projeto já nasce pronto para deploy: tudo vem de `.env`, os dados ficam em `SEXTA_HOME` e há `Dockerfile` + `docker-compose.yml`.
+
+```bash
+docker compose up -d --build
+# painel em http://localhost:8100  (defina SEXTA_API_TOKEN e use HTTPS atrás de um proxy/túnel)
+```
+
+Para acessar de fora com segurança (celular, outro PC, Vercel): exponha a porta 8100 por um túnel HTTPS (ex.: Cloudflare Tunnel ou Tailscale Funnel) ou faça deploy do container num VPS. Sempre defina `SEXTA_API_TOKEN` antes de expor.
+
+---
+
+## Segurança
+
+- Nunca commite `.env` nem `data/` — o `.gitignore` já bloqueia.
+- `run_shell` recusa padrões destrutivos; `delete_path` exige `SEXTA_ALLOW_DANGEROUS=1`.
+- Ao expor o painel/API fora do `localhost`, defina `SEXTA_API_TOKEN` (e prefira HTTPS).
+- O bot do Telegram só atende chats em `SEXTA_TELEGRAM_ALLOWED_IDS`.
+- Ferramentas que controlam mouse/teclado e navegador rodam no seu PC com os seus privilégios — use com consciência.
+
+---
+
+## Estrutura
+
+```
+sexta-feira/
+├─ sexta/
+│  ├─ brain.py         roteador de provedores (NVIDIA → OpenRouter → Gemini → Ollama)
+│  ├─ agents.py        orquestrador + especialistas + delegação
+│  ├─ tools.py         ferramentas reais (terminal, arquivos, web, docs, tela, etc.)
+│  ├─ memory.py        memória em camadas em SQLite
+│  ├─ notify.py        toast do Windows + webhook de saída
+│  ├─ scheduler.py     lembretes em segundo plano
+│  ├─ voice.py         STT local (faster-whisper) + TTS local (Piper) e Edge TTS
+│  ├─ desktop.py       orbe flutuante PyQt6 + bandeja + wake word "Sexta"
+│  ├─ server.py        FastAPI: painel/PWA, /chat, /tts, /api/v1/*
+│  ├─ telegram_bot.py  bot do Telegram
+│  ├─ cli.py           comando `sexta`
+│  └─ web/             interface web (PWA)
+├─ scripts/            install.ps1 / install.sh
+├─ tests/              testes (pytest)
+├─ Dockerfile / docker-compose.yml
+├─ .env.example
+└─ pyproject.toml
+```
+
+## Desenvolvimento
+
+```bash
+git clone https://github.com/kokimotoghot/sexta-feira.git
+cd sexta-feira
+cp .env.example .env            # coloque NVIDIA_API_KEY
+uv sync --extra full --extra dev
+uv run sexta doctor
+uv run pytest -q
+uv run sexta serve
+```
+
+## Roadmap
+
+- [ ] MCP (cliente e servidor) para plugar skills prontas e outros agentes
+- [ ] Playwright com sessão persistente (clicar, preencher formulários)
+- [ ] Visão de tela com modelos multimodais
+- [ ] Integrações Google (Gmail/Agenda) e WhatsApp
+- [ ] Tarefas longas em background que sobrevivem a reinício
+- [ ] Deploy gerenciado em nuvem + app no celular
+- [ ] Voz mais natural / clonagem de voz autorizada
+- [ ] Dashboard de auditoria das ações do agente
+
+## Licença
+
+MIT — veja [LICENSE](LICENSE).

@@ -1,0 +1,10 @@
+.env
+data/
+.git/
+.venv/
+__pycache__/
+*.pyc
+*.onnx
+*.onnx.json
+*.log
+.pytest_cache/
