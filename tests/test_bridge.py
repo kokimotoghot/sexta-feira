@@ -63,6 +63,14 @@ def test_api_reminder_and_notify(client):
     assert n.status_code == 200 and n.json()["ok"] is True
 
 
+def test_api_status_includes_integrations(client):
+    r = client.get("/api/v1/status", headers={"X-API-Key": "segredo"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] is True and "integrations" in data
+    assert "get_weather" in data["tools"]
+
+
 def test_webhook_test_without_url(client, monkeypatch):
     monkeypatch.setattr(config, "WEBHOOK_URL", "")
     r = client.post("/api/v1/webhook-test", headers={"X-API-Key": "segredo"})

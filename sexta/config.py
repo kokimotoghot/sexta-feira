@@ -74,6 +74,9 @@ PROVIDER = os.environ.get("SEXTA_PROVIDER", "auto").strip().lower()
 VOICE = os.environ.get("SEXTA_VOICE", "pt-BR-AntonioNeural")
 PIPER_VOICE = os.environ.get("SEXTA_PIPER_VOICE", "pt_BR-faber-medium")
 STT_MODEL = os.environ.get("SEXTA_STT_MODEL", "small")
+# Saida de audio para a voz local: vazio = padrao do Windows; aceita indice (ex.: 4)
+# ou parte do nome (ex.: "LG TV", "Alto-falantes"). Veja com: sexta audio-devices
+OUTPUT_DEVICE = os.environ.get("SEXTA_OUTPUT_DEVICE", "").strip()
 
 # --- Servidor ---
 HOST = os.environ.get("SEXTA_HOST", "127.0.0.1")
@@ -92,3 +95,31 @@ TELEGRAM_ALLOWED_IDS = {
 # --- Seguranca / desktop ---
 ALLOW_DANGEROUS = flag("SEXTA_ALLOW_DANGEROUS", False)
 DESKTOP_SERVER = flag("SEXTA_DESKTOP_SERVER", True)
+
+# --- Integracoes gratuitas (todas opcionais) ---
+# ntfy.sh: notificacoes push gratuitas no celular (instale o app ntfy e assine o topico)
+NTFY_URL = os.environ.get("SEXTA_NTFY_URL", "https://ntfy.sh").rstrip("/")
+NTFY_TOPIC = os.environ.get("SEXTA_NTFY_TOPIC", "").strip().strip("/")
+NTFY_TOKEN = os.environ.get("SEXTA_NTFY_TOKEN", "").strip()
+
+# Discord: webhook de canal (Configuracoes do canal > Integracoes > Webhooks)
+DISCORD_WEBHOOK_URL = os.environ.get("SEXTA_DISCORD_WEBHOOK_URL", "").strip()
+
+# Clima (Open-Meteo, sem chave). Se vazio, tenta localizar por IP.
+CITY = os.environ.get("SEXTA_CITY", "").strip()
+
+# Agenda: URL(s) .ics (Google Agenda > Configuracoes > Endereco secreto em formato iCal)
+CALENDAR_ICS_URLS = [
+    u.strip()
+    for u in os.environ.get(
+        "SEXTA_CALENDAR_ICS_URLS", os.environ.get("SEXTA_CALENDAR_ICS_URL", "")
+    ).replace(";", ",").split(",")
+    if u.strip()
+]
+
+# Home Assistant (open source, roda na rede local): URL e token de longa duracao
+HOME_ASSISTANT_URL = os.environ.get("SEXTA_HOME_ASSISTANT_URL", "").strip().rstrip("/")
+HOME_ASSISTANT_TOKEN = os.environ.get("SEXTA_HOME_ASSISTANT_TOKEN", "").strip()
+
+# Notas em markdown (pode apontar para uma pasta do Obsidian)
+NOTES_DIR = Path(os.environ.get("SEXTA_NOTES_DIR") or (DATA / "notes")).expanduser()

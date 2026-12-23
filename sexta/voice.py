@@ -106,15 +106,26 @@ def transcribe(audio: np.ndarray) -> str:
     audio = audio.astype(np.float32)
     if len(audio) < SR // 4:
         return ""
+    # Silencio/ruido muito baixo: nem chama o Whisper (evita alucinacao).
+    if float(np.max(np.abs(audio))) < 0.002:
+        return ""
+    # Sem initial_prompt: um prompt com "Sexta" fazia o modelo "ouvir" Sexta no silencio.
     segs, _ = _whisper().transcribe(
         audio,
         language="pt",
         beam_size=5,
         vad_filter=False,  # VAD descartava gatilhos curtos ("Sexta") como silencio
         condition_on_previous_text=False,
-        initial_prompt="Sexta-Feira. Sexta. Sim, senhor.",
     )
-    return " ".join(s.text.strip() for s in segs).strip()
+    parts: list[str] = []
+    for seg in segs:
+        # descarta trechos que o proprio modelo classifica como "sem fala"
+        if seg.no_speech_prob > 0.75 and seg.avg_logprob < -0.45:
+            continue
+        text = seg.text.strip()
+        if text:
+            parts.append(text)
+    return " ".join(parts).strip()
 
 
 def synth(text: str) -> np.ndarray:
@@ -135,14 +146,99 @@ def _piper_rate() -> int:
         return 22050
 
 
+_output_device: int | None = None
+_output_resolved = False
+
+
+def _can_open_output(index: int) -> bool:
+    try:
+        import sounddevice as sd
+
+        info = sd.query_devices(index)
+        sr = int(float(info.get("default_samplerate") or 44100))
+        with sd.OutputStream(device=index, samplerate=sr, channels=1, dtype="float32", blocksize=256):
+            return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def find_output_device() -> int | None:
+    """Saida para falar: SEXTA_OUTPUT_DEVICE (indice ou parte do nome) ou padrao do sistema."""
+    global _output_device, _output_resolved
+    if _output_resolved:
+        return _output_device
+    try:
+        import sounddevice as sd
+
+        devices = sd.query_devices()
+        if isinstance(devices, dict):
+            devices = [devices]
+        wanted = config.OUTPUT_DEVICE.strip()
+        if wanted:
+            chosen: int | None = None
+            if wanted.isdigit():
+                idx = int(wanted)
+                if idx < len(devices) and int(devices[idx].get("max_output_channels", 0) or 0) > 0:
+                    chosen = idx
+            else:
+                needle = wanted.lower()
+                matches = [
+                    i
+                    for i, d in enumerate(devices)
+                    if int(d.get("max_output_channels", 0) or 0) > 0
+                    and needle in str(d.get("name", "")).lower()
+                ]
+                # prefere MME (indice de hostapi menor): costuma reamostrar qualquer taxa
+                matches.sort(key=lambda i: (int(devices[i].get("hostapi", 99)), i))
+                if matches:
+                    chosen = matches[0]
+            if chosen is not None and _can_open_output(chosen):
+                _output_device = chosen
+                _output_resolved = True
+                log.info("Saida de voz selecionada: %s (%s)", chosen, devices[chosen].get("name"))
+                return chosen
+            log.warning("SEXTA_OUTPUT_DEVICE=%r nao encontrado; usando a saida padrao", wanted)
+        try:
+            default = sd.default.device[1]
+        except Exception:  # noqa: BLE001
+            default = -1
+        if default is not None and int(default) >= 0 and _can_open_output(int(default)):
+            _output_device = int(default)
+            _output_resolved = True
+            return _output_device
+        for i, d in enumerate(devices):
+            if int(d.get("max_output_channels", 0) or 0) > 0 and _can_open_output(i):
+                _output_device = i
+                _output_resolved = True
+                return _output_device
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def output_info() -> dict:
+    """Diagnostico da saida de audio selecionada."""
+    device = find_output_device()
+    name = ""
+    if device is not None:
+        try:
+            import sounddevice as sd
+
+            name = str(sd.query_devices(device).get("name", ""))
+        except Exception:  # noqa: BLE001
+            name = ""
+    return {"device": device, "name": name}
+
+
 def play(audio: np.ndarray, rate: int | None = None) -> None:
     if not len(audio):
         return
     import sounddevice as sd
 
     rate = rate or _piper_rate()
+    device = find_output_device()
     with _play_lock:
-        sd.play(audio, samplerate=rate)
+        sd.play(audio, samplerate=rate, device=device)
         sd.wait()
 
 
@@ -190,7 +286,7 @@ def _can_open_input(index: int) -> bool:
 def find_input_device() -> int | None:
     """Indice de um microfone que realmente abre; padrao do Windows tem preferencia."""
     global _input_device, _input_checked
-    if _input_checked:
+    if _input_checked and _input_device is not None:
         return _input_device
     try:
         import sounddevice as sd
@@ -221,7 +317,23 @@ def find_input_device() -> int | None:
                 return _input_device
     except Exception:  # noqa: BLE001
         pass
+    # nao guarda falha: se o mic for plugado/ativado depois, a proxima chamada tenta de novo
+    _input_device = None
     return None
+
+
+def mic_info() -> dict:
+    """Diagnostico simples do microfone para `sexta mic-test` e `sexta doctor`."""
+    device = find_input_device()
+    name = ""
+    if device is not None:
+        try:
+            import sounddevice as sd
+
+            name = str(sd.query_devices(device).get("name", ""))
+        except Exception:  # noqa: BLE001
+            name = ""
+    return {"available": device is not None, "device": device, "name": name}
 
 
 def has_microphone() -> bool:
@@ -242,7 +354,9 @@ def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: fl
     pre: list[np.ndarray] = []
     started = False
     quiet = 0
-    noise = 150.0
+    noise = 4.0
+    noise_ready = False
+    skip = 9  # ~0.58 s: descarta o estalo/transiente ao abrir o stream
 
     def cb(indata, _frames, _time, _status):
         q.put(indata[:, 0].copy())
@@ -255,24 +369,30 @@ def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: fl
         peak = 0.0
         while total < max_s:
             chunk = q.get()
+            if skip > 0:
+                skip -= 1
+                continue
             rms = float(np.sqrt(np.mean(chunk**2))) * 32768
-            need = max(noise * 3.0, 400.0)
             if not started:
-                noise = noise * 0.95 + rms * 0.05
+                if not noise_ready:
+                    noise = max(rms, 4.0)
+                    noise_ready = True
+                need = max(noise * 3.2, 28.0)
                 waited += len(chunk) / SR
                 pre.append(chunk)
-                del pre[:-5]  # ~0.32 s antes do gatilho
+                del pre[:-16]  # ~1.0 s antes do gatilho (nao corta o inicio da palavra)
                 if rms > need:
                     started = True
-                    log.info("Voz detectada: rms %.0f (limiar %.0f)", rms, need)
+                    log.info("Voz detectada: rms %.1f (limiar %.1f)", rms, need)
                 elif waited > start_timeout_s:
                     break
                 else:
+                    noise = noise * 0.97 + rms * 0.03
                     continue
             collected.append(chunk)
             peak = max(peak, rms)
             total += len(chunk) / SR
-            quiet = quiet + 1 if rms < max(noise * 1.8, 200) else 0
+            quiet = quiet + 1 if rms < max(noise * 1.8, 20.0) else 0
             if quiet * len(chunk) / SR >= silence_s and total > 0.5:
                 break
     log.info("Gravado %.1fs, pico %.0f, ruido %.0f", total, peak, noise)

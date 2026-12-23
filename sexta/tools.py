@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from . import config, memory, notify
+from . import config, integrations, memory, notify
 
 HOME = Path.home()
 _DANGER = re.compile(
@@ -593,12 +593,62 @@ TOOLS: dict[str, dict[str, Any]] = {
     },
     "notify": {
         "fn": notify.notify,
-        "desc": "Avisa o usuario agora: toast na tela e webhook para o programa externo.",
+        "desc": "Avisa o usuario agora: toast na tela e canais configurados (ntfy no celular, Discord, webhook).",
         "params": {
             "title": {"type": "string", "description": "Titulo curto"},
             "message": {"type": "string", "description": "Mensagem do aviso"},
         },
         "required": ["message"],
+    },
+    "get_weather": {
+        "fn": integrations.get_weather,
+        "desc": "Clima atual e previsao (ate 7 dias) usando Open-Meteo (gratis, sem chave).",
+        "params": {
+            "city": {"type": "string", "description": "Cidade (opcional; padrao: SEXTA_CITY ou localizacao por IP)"},
+            "days": {"type": "integer", "description": "Dias de previsao (1 a 7, padrao 3)"},
+        },
+        "required": [],
+    },
+    "calendar_agenda": {
+        "fn": integrations.calendar_agenda,
+        "desc": "Lista os proximos compromissos das agendas .ics configuradas (Google Agenda etc.).",
+        "params": {
+            "days": {"type": "integer", "description": "Quantos dias a frente olhar (padrao 7)"},
+        },
+        "required": [],
+    },
+    "save_note": {
+        "fn": integrations.save_note,
+        "desc": "Salva uma nota em markdown na pasta de notas (pode ser um cofre Obsidian).",
+        "params": {
+            "title": {"type": "string", "description": "Titulo/nome do arquivo da nota"},
+            "content": {"type": "string", "description": "Conteudo da nota"},
+            "append": {"type": "boolean", "description": "true para acrescentar a uma nota existente"},
+        },
+        "required": ["title", "content"],
+    },
+    "list_notes": {
+        "fn": integrations.list_notes,
+        "desc": "Lista as notas salvas na pasta de notas.",
+        "params": {},
+        "required": [],
+    },
+    "home_status": {
+        "fn": integrations.home_status,
+        "desc": "Consulta o Home Assistant: sem argumento resume luzes/tomadas/climas; com entity_id mostra o estado.",
+        "params": {
+            "entity_id": {"type": "string", "description": "Entidade opcional, ex.: light.sala"},
+        },
+        "required": [],
+    },
+    "home_control": {
+        "fn": integrations.home_control,
+        "desc": "Controla uma entidade do Home Assistant (ligar, desligar ou alternar).",
+        "params": {
+            "entity_id": {"type": "string", "description": "Entidade, ex.: light.sala"},
+            "action": {"type": "string", "description": "turn_on, turn_off ou toggle"},
+        },
+        "required": ["entity_id", "action"],
     },
 }
 

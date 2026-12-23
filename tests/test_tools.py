@@ -57,8 +57,10 @@ def test_reminder_tools():
 
 
 def test_schemas_and_unknown_tool():
-    names = ["read_file", "nao_existe"]
+    names = [*tools.TOOLS, "nao_existe"]
     schemas = tools.schemas(names)
-    assert len(schemas) == 1 and schemas[0]["function"]["name"] == "read_file"
+    assert len(schemas) == len(tools.TOOLS)
+    for extra in ("get_weather", "calendar_agenda", "save_note", "list_notes", "home_status", "home_control"):
+        assert extra in tools.TOOLS
     assert "desconhecida" in tools.run("nao_existe", {})
     assert "argumentos invalidos" in tools.run("read_file", {"foo": 1})

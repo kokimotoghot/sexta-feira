@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import NAME, __version__, agents, brain, config, memory, notify, scheduler, tools
+from . import NAME, __version__, agents, brain, config, integrations, memory, notify, scheduler, tools
 from .log import get_logger
 
 log = get_logger("sexta.server")
@@ -163,6 +163,7 @@ def api_status() -> dict:
         "roles": list(agents.ROLES),
         "webhook_configured": bool(config.WEBHOOK_URL),
         "api_token_required": bool(config.API_TOKEN),
+        "integrations": integrations.status(),
     }
 
 

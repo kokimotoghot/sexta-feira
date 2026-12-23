@@ -13,7 +13,10 @@
 - **Palavra de ativação**: diga **"Sexta"** ou **"Sexta-Feira"** — sem tocar em nada.
 - **Orbe flutuante** no desktop (arrastável, sempre no topo) + ícone na bandeja + legenda do que ela ouviu/respondeu.
 - **Equipe de especialistas**: orquestrador delega para pesquisador, programador, revisor, navegador, operador e analista.
-- **Ferramentas reais** (25+): terminal PowerShell, leitura/gravação de arquivos, abrir apps/URLs, busca web, leitura de páginas, navegador real (Playwright), PDF/Word/Excel, área de transferência, screenshot, mouse/teclado, memória, lembretes e notificações.
+- **Ferramentas reais** (30+): terminal PowerShell, leitura/gravação de arquivos, abrir apps/URLs, busca web, leitura de páginas, navegador real (Playwright), PDF/Word/Excel, área de transferência, screenshot, mouse/teclado, memória, lembretes, clima, agenda, notas, casa inteligente e notificações.
+- **Integrações grátis** (todas opcionais): push no celular com **ntfy.sh**, **Discord** (webhook), clima **Open-Meteo** (sem chave), agenda **.ics** (Google Agenda/Outlook/Nextcloud), **Home Assistant** e notas markdown (inclusive cofre **Obsidian**).
+- **Voz sob controle**: `sexta mic-test` testa microfone, nível e transcrição; `sexta audio-devices` lista as saídas de som e `SEXTA_OUTPUT_DEVICE` escolhe onde a voz toca.
+- **Utilitários**: `sexta token` gera o token da API, `sexta autostart on/off` inicia o desktop junto com o Windows, `sexta notify-test` testa todos os canais de aviso de uma vez.
 - **Memória em camadas** em SQLite: perfil, preferências, fatos, projetos, histórico de conversa e lembretes.
 - **Lembretes e proatividade**: agendador em segundo plano dispara toast no Windows + webhook.
 - **Painel web/PWA**: conversa por voz no navegador, instalável no celular (quando exposta com HTTPS).
@@ -60,17 +63,25 @@ Sua chave grátis da NVIDIA: <https://build.nvidia.com> (Developer Program / API
 sexta ask "pesquise as noticias de hoje e me resuma"   # uma pergunta e sai
 sexta chat                                              # conversa no terminal
 sexta listen                                            # fala uma frase no microfone
+sexta mic-test                                          # testa microfone, nível de áudio e transcrição
+sexta mic-test --loopback                               # autoteste: toca uma frase e tenta ouvi-la pelo mic
+sexta audio-devices                                     # lista microfones e saídas de som do PC
 sexta say "Bom dia, senhor."                            # testa a voz local
+sexta notify-test "Teste do senhor"                     # testa toast + ntfy + Discord + webhook
+sexta token [--rotate]                                  # gera/mostra o token da API e salva no ~/.sexta/.env
+sexta autostart on|off|status                           # inicia a Sexta junto com o Windows/sessão
 sexta serve                                             # painel web + API em http://127.0.0.1:8100
 sexta desktop                                           # orbe flutuante + bandeja + voz + painel
 sexta telegram                                          # bot do Telegram
-sexta doctor                                            # diagnóstico de provedores, voz e integrações
+sexta doctor                                            # diagnóstico de provedores, voz, mic e integrações
 sexta tools                                             # lista ferramentas
 sexta remember "Gosto de café sem açúcar" --layer preferencia
 sexta browser-install                                   # baixa o Chromium do Playwright
 ```
 
-No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"*, *"Sexta, pesquise X e salve em um arquivo"*, *"Sexta, me lembre em 20 minutos de tirar o café"*. Se nenhum microfone acessível for encontrado, o orbe abre mesmo assim em modo texto/painel e avisa na legenda.
+No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"*, *"Sexta, pesquise X e salve em um arquivo"*, *"Sexta, me lembre em 20 minutos de tirar o café"*, *"Sexta, qual a previsão do tempo?"*. Se nenhum microfone acessível for encontrado, o orbe abre mesmo assim em modo texto/painel e avisa na legenda.
+
+> **Dica de voz:** se a sua saída padrão for fones de ouvido, a Sexta fala neles; para ouvir em outro aparelho, rode `sexta audio-devices` e defina `SEXTA_OUTPUT_DEVICE=<índice ou parte do nome>` no `.env` (ex.: `SEXTA_OUTPUT_DEVICE=Alto-falantes`). No primeiro uso o Windows pode pedir permissão de microfone — aceite em *Configurações > Privacidade e segurança > Microfone*. O `mic-test --loopback` só capta se o som sair por um alto-falante audível pelo microfone.
 
 No **painel web** (`sexta serve`): abra <http://127.0.0.1:8100> — clique na orbe ou no microfone, ou digite. Funciona como PWA no celular quando o painel estiver acessível em HTTPS.
 
@@ -91,14 +102,45 @@ Na raiz do repositório (modo desenvolvimento) ou em `~/.sexta/.env` (instalado)
 | `SEXTA_VOICE` | Voz Edge TTS masculina (padrão `pt-BR-AntonioNeural`) |
 | `SEXTA_PIPER_VOICE` | Voz local masculina (padrão `pt_BR-faber-medium`) |
 | `SEXTA_STT_MODEL` | Modelo Whisper local (`tiny`, `base`, `small`, `medium`) |
+| `SEXTA_OUTPUT_DEVICE` | Saída de som da voz: índice ou parte do nome (`4`, `Alto-falantes`, `LG TV`); vazio = padrão do sistema |
 | `SEXTA_HOST` / `SEXTA_PORT` | Endereço do painel/API (padrão `127.0.0.1:8100`) |
-| `SEXTA_API_TOKEN` | Token exigido em `/api/v1/*` (envie em `X-API-Key`) |
+| `SEXTA_API_TOKEN` | Token exigido em `/api/v1/*` (envie em `X-API-Key`); gere com `sexta token` |
 | `SEXTA_WEBHOOK_URL` | URL que a Sexta chama quando precisa avisar/ordenar outro programa |
+| `SEXTA_NTFY_TOPIC` | Tópico secreto do ntfy.sh para push grátis no celular (sem conta) |
+| `SEXTA_NTFY_URL` / `SEXTA_NTFY_TOKEN` | Servidor ntfy alternativo (padrão `https://ntfy.sh`) e token, se o tópico for protegido |
+| `SEXTA_DISCORD_WEBHOOK_URL` | Webhook de um canal do Discord para avisos |
+| `SEXTA_CITY` | Cidade padrão do clima (ex.: `São Paulo`); vazio = localiza por IP |
+| `SEXTA_CALENDAR_ICS_URL` | URL `.ics` da sua agenda (Google Agenda etc.); várias separadas por vírgula |
+| `SEXTA_HOME_ASSISTANT_URL` / `SEXTA_HOME_ASSISTANT_TOKEN` | Home Assistant na rede local + token de longa duração |
+| `SEXTA_NOTES_DIR` | Pasta das notas markdown (padrão `data/notes`; pode apontar para um cofre Obsidian) |
 | `SEXTA_TELEGRAM_TOKEN` | Token do bot (@BotFather) |
 | `SEXTA_TELEGRAM_ALLOWED_IDS` | Chat IDs autorizados no bot (separe por vírgula) |
 | `SEXTA_TELEGRAM_VOICE` | `1` para responder também por áudio no Telegram |
 | `SEXTA_ALLOW_DANGEROUS` | `1` libera ações destrutivas (apagar arquivos, comandos perigosos) |
 | `SEXTA_HOME` | Pasta de dados/config (padrão: raiz do repo ou `~/.sexta`) |
+
+### Integrações gratuitas (ligar em 2 minutos)
+
+Todas são opcionais, não têm custo e só ligam quando você define as variáveis no `.env`. Depois de editar, reinicie `sexta desktop`/`sexta serve` e rode `sexta notify-test "Teste"` para conferir.
+
+- **ntfy.sh — push no celular**: instale o app *ntfy* (Android/iOS/Desktop), assine um tópico secreto só seu (ex.: `sexta-vinicius-7f3a9c`) e coloque `SEXTA_NTFY_TOPIC=sexta-vinicius-7f3a9c`. Sem cadastro e sem chave. Lembretes chegam com prioridade alta. Se usar um servidor próprio, ajuste `SEXTA_NTFY_URL` (e `SEXTA_NTFY_TOKEN` se protegido).
+- **Discord**: no seu servidor, *Configurações do canal > Integrações > Webhooks > Novo webhook*, copie a URL e coloque em `SEXTA_DISCORD_WEBHOOK_URL`.
+- **Clima (Open-Meteo)**: já vem pronto, sem chave. Defina `SEXTA_CITY=São Paulo` para não depender da localização por IP. Pergunte *"Sexta, como está o tempo?"*.
+- **Agenda (.ics)**: no Google Agenda, *Configurações > seu calendário > Endereço secreto em formato iCal*, copie e coloque em `SEXTA_CALENDAR_ICS_URL` (aceita `webcal://` e várias URLs separadas por vírgula). Pergunte *"Sexta, qual minha agenda de hoje?"*.
+- **Home Assistant** (open source, roda em casa): crie um *token de longa duração* no seu perfil, defina `SEXTA_HOME_ASSISTANT_URL=http://homeassistant.local:8123` e `SEXTA_HOME_ASSISTANT_TOKEN=...`. Pergunte *"Sexta, como está a casa?"* ou peça *"liga a luz da sala"*.
+- **Notas markdown / Obsidian**: *"Sexta, anote que preciso renovar o passaporte"*. As notas ficam em `data/notes` (ou em `SEXTA_NOTES_DIR`, aponte para o seu cofre Obsidian).
+- **Bot do Telegram**: crie um bot no `@BotFather`, defina `SEXTA_TELEGRAM_TOKEN`, converse com o bot, veja o seu chat ID em `getUpdates` e coloque em `SEXTA_TELEGRAM_ALLOWED_IDS`; rode `sexta telegram`.
+
+### Microfone e voz (diagnóstico)
+
+```bash
+sexta doctor            # mostra provedores, microfone, saída de voz e integrações
+sexta audio-devices     # lista microfones e saídas com índice (use no SEXTA_OUTPUT_DEVICE)
+sexta mic-test          # fale algo: mostra duração, volume (rms/pico) e o que o Whisper entendeu
+sexta mic-test --loopback   # autoteste: toca "Sexta, que horas são?" e tenta transcrever pelo mic
+```
+
+O reconhecimento ignora silêncio/ruído (não chama o Whisper à toa) e descarta trechos que o próprio modelo classifica como "sem fala", evitando o falso positivo de "Sexta" no silêncio. A palavra de ativação aceita *Sexta*, *Sexta-Feira* e variações fonéticas comuns (*Sesta*), além de *Friday*.
 
 ### Cérebro local (Ollama)
 
@@ -122,12 +164,12 @@ Se `SEXTA_API_TOKEN` estiver definido, envie o header `X-API-Key: <token>`. CORS
 | Método | Rota | O que faz |
 |---|---|---|
 | `POST` | `/api/v1/command` | Manda um comando em linguagem natural: `{"text": "...", "session": "meu-app"}` → `{"ok": true, "reply": "..."}` |
-| `POST` | `/api/v1/notify` | Pede para a Sexta avisar você: `{"title": "...", "message": "..."}` (toast + webhook) |
+| `POST` | `/api/v1/notify` | Pede para a Sexta avisar você: `{"title": "...", "message": "..."}` (toast + ntfy + Discord + webhook) |
 | `POST` | `/api/v1/reminder` | Agenda lembrete: `{"text": "pagar boleto", "when": "2h"}` |
 | `GET` | `/api/v1/reminders` | Lista lembretes pendentes |
 | `DELETE` | `/api/v1/reminders/{id}` | Cancela lembrete |
 | `POST` | `/api/v1/webhook-test` | Testa o envio para `SEXTA_WEBHOOK_URL` |
-| `GET` | `/api/v1/status` | Provedores, ferramentas e papéis |
+| `GET` | `/api/v1/status` | Provedores, ferramentas, papéis e integrações configuradas |
 | `GET` | `/health` | Status público simples |
 
 Exemplo (PowerShell ou terminal):
@@ -200,9 +242,11 @@ sexta-feira/
 │  ├─ agents.py        orquestrador + especialistas + delegação
 │  ├─ tools.py         ferramentas reais (terminal, arquivos, web, docs, tela, etc.)
 │  ├─ memory.py        memória em camadas em SQLite
-│  ├─ notify.py        toast do Windows + webhook de saída
+│  ├─ notify.py        toast do Windows + webhook de saída + ntfy/Discord
+│  ├─ integrations.py  ntfy, Discord, clima Open-Meteo, agenda .ics, Home Assistant, notas
+│  ├─ autostart.py     início automático com o Windows/sessão
 │  ├─ scheduler.py     lembretes em segundo plano
-│  ├─ voice.py         STT local (faster-whisper) + TTS local (Piper) e Edge TTS
+│  ├─ voice.py         STT local (faster-whisper) + TTS local (Piper), saída e microfone
 │  ├─ desktop.py       orbe flutuante PyQt6 + bandeja + wake word "Sexta"
 │  ├─ server.py        FastAPI: painel/PWA, /chat, /tts, /api/v1/*
 │  ├─ telegram_bot.py  bot do Telegram

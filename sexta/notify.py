@@ -14,7 +14,7 @@ import time
 
 import httpx
 
-from . import config
+from . import config, integrations
 from .log import get_logger
 
 log = get_logger("sexta.notify")
@@ -83,16 +83,23 @@ def send_webhook(event: str, data: dict) -> bool:
 
 
 def notify(title: str, message: str, event: str = "notify") -> str:
-    """Avisa o usuario: toast local + webhook para o programa externo."""
+    """Avisa o usuario por todos os canais configurados: toast local, webhook,
+    ntfy (celular) e Discord."""
     title = title or "Sexta-Feira"
     log.info("NOTIFY [%s] %s: %s", event, title, message)
     showed = toast(title, message)
     hooked = send_webhook(event, {"title": title, "message": message})
+    sent_ntfy = integrations.send_ntfy(message, title=title, event=event)
+    sent_discord = integrations.send_discord(message, title=title)
     parts = []
     if showed:
         parts.append("toast na tela")
     if hooked:
         parts.append("webhook enviado")
+    if sent_ntfy:
+        parts.append("ntfy enviado")
+    if sent_discord:
+        parts.append("Discord enviado")
     if not parts:
-        parts.append("registrado no log (sem toast/webhook disponivel)")
+        parts.append("registrado no log (sem canais disponiveis)")
     return "Notificacao: " + ", ".join(parts) + "."
