@@ -173,23 +173,69 @@ def edge_mp3(text: str, voice: str | None = None) -> bytes:
     return asyncio.run(_run())
 
 
-def has_microphone() -> bool:
-    """True se existir pelo menos um dispositivo de entrada de audio."""
+_input_device: int | None = None
+_input_checked = False
+
+
+def _can_open_input(index: int) -> bool:
     try:
         import sounddevice as sd
 
+        with sd.InputStream(device=index, samplerate=SR, channels=1, dtype="float32", blocksize=256):
+            return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def find_input_device() -> int | None:
+    """Indice de um microfone que realmente abre; padrao do Windows tem preferencia."""
+    global _input_device, _input_checked
+    if _input_checked:
+        return _input_device
+    try:
+        import sounddevice as sd
+
+        try:
+            default = sd.default.device[0]
+        except Exception:  # noqa: BLE001
+            default = -1
         devices = sd.query_devices()
         if isinstance(devices, dict):
             devices = [devices]
-        return any(int(d.get("max_input_channels", 0) or 0) > 0 for d in devices)
+        candidates: list[int] = []
+        if default is not None and int(default) >= 0:
+            candidates.append(int(default))
+        # microfones reais primeiro; "Mapeador de som" por ultimo
+        for i, d in enumerate(devices):
+            name = str(d.get("name", "")).lower()
+            if int(d.get("max_input_channels", 0) or 0) > 0 and i not in candidates and "mapeador" not in name:
+                candidates.append(i)
+        for i, d in enumerate(devices):
+            if int(d.get("max_input_channels", 0) or 0) > 0 and i not in candidates:
+                candidates.append(i)
+        for i in candidates:
+            if _can_open_input(i):
+                _input_device = i
+                _input_checked = True
+                log.info("Microfone selecionado: %s (%s)", i, devices[i].get("name"))
+                return _input_device
     except Exception:  # noqa: BLE001
-        return False
+        pass
+    return None
+
+
+def has_microphone() -> bool:
+    """True se existir um microfone utilizavel."""
+    return find_input_device() is not None
 
 
 def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: float = 6.0) -> np.ndarray:
     """Grava do microfone com corte por silencio. Devolve float32 mono 16 kHz."""
     import sounddevice as sd
 
+    device = find_input_device()
+    if device is None:
+        raise RuntimeError("Nenhum microfone disponivel ou acessivel no momento.")
     block = 1024
     q: queue.Queue = queue.Queue()
     collected: list[np.ndarray] = []
@@ -201,7 +247,9 @@ def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: fl
     def cb(indata, _frames, _time, _status):
         q.put(indata[:, 0].copy())
 
-    with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=block, callback=cb):
+    with sd.InputStream(
+        samplerate=SR, channels=1, dtype="float32", blocksize=block, callback=cb, device=device
+    ):
         total = 0.0
         waited = 0.0
         peak = 0.0

@@ -115,9 +115,9 @@ class VoiceLoop(threading.Thread):
                     self._say("Como quiser, senhor. Fico em silencio.")
                     continue
                 self._command(rest)
-            except Exception:  # noqa: BLE001
-                log.exception("Erro no loop de voz")
-                time.sleep(3.0)  # nunca deixa o thread de voz morrer
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Loop de voz pausado: %s", exc)
+                time.sleep(5.0)  # nunca deixa o thread de voz morrer
 
 
 class Orb(QWidget):

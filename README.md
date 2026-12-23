@@ -70,7 +70,7 @@ sexta remember "Gosto de café sem açúcar" --layer preferencia
 sexta browser-install                                   # baixa o Chromium do Playwright
 ```
 
-No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"*, *"Sexta, pesquise X e salve em um arquivo"*, *"Sexta, me lembre em 20 minutos de tirar o café"*.
+No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"*, *"Sexta, pesquise X e salve em um arquivo"*, *"Sexta, me lembre em 20 minutos de tirar o café"*. Se nenhum microfone acessível for encontrado, o orbe abre mesmo assim em modo texto/painel e avisa na legenda.
 
 No **painel web** (`sexta serve`): abra <http://127.0.0.1:8100> — clique na orbe ou no microfone, ou digite. Funciona como PWA no celular quando o painel estiver acessível em HTTPS.
 
