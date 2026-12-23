@@ -11,7 +11,7 @@
 - **Cérebro com fallback**: NVIDIA NIM (principal, grátis) → OpenRouter → Gemini → Ollama local. Se a nuvem falhar, ela não fica muda.
 - **Voz**: escuta local com `faster-whisper`; fala local masculina com `Piper` (`pt_BR-faber-medium`) ou voz masculina do Edge TTS (`pt-BR-AntonioNeural`).
 - **Palavra de ativação**: diga **"Sexta"** ou **"Sexta-Feira"** — sem tocar em nada.
-- **Orbe flutuante** no desktop (arrastável, sempre no topo) + ícone na bandeja + legenda do que ela ouviu/respondeu.
+- **Orbe flutuante** no desktop (arrastável, sempre no topo; **clique no orbe para falar sem dizer "Sexta"**) + ícone na bandeja + legenda em pílula escura. As cores indicam o estado: carmim (ociosa), ciano (ouvindo), violeta (pensando) e âmbar (falando).
 - **Equipe de especialistas**: orquestrador delega para pesquisador, programador, revisor, navegador, operador e analista.
 - **Ferramentas reais** (30+): terminal PowerShell, leitura/gravação de arquivos, abrir apps/URLs, busca web, leitura de páginas, navegador real (Playwright), PDF/Word/Excel, área de transferência, screenshot, mouse/teclado, memória, lembretes, clima, agenda, notas, casa inteligente e notificações.
 - **Integrações grátis** (todas opcionais): push no celular com **ntfy.sh**, **Discord** (webhook), clima **Open-Meteo** (sem chave), agenda **.ics** (Google Agenda/Outlook/Nextcloud), **Home Assistant** e notas markdown (inclusive cofre **Obsidian**).
