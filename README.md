@@ -9,7 +9,8 @@
 ## Recursos
 
 - **Cérebro com fallback**: NVIDIA NIM (principal, grátis) → OpenRouter → Gemini → Ollama local. Se a nuvem falhar, ela não fica muda.
-- **Voz**: escuta local com `faster-whisper`; fala local masculina com `Piper` (`pt_BR-faber-medium`) ou voz masculina do Edge TTS (`pt-BR-AntonioNeural`).
+- **Voz**: escuta local com `faster-whisper`; **toda resposta é falada em voz alta** com a voz masculina local do `Piper` (`pt_BR-faber-medium`), em frases encadeadas (começa a falar antes de sintetizar tudo). No painel web o áudio também é local e automático; `Edge TTS` (`pt-BR-AntonioNeural`) fica como reserva/Telegram.
+- **Resposta rápida**: hora, data, cumprimentos e agradecimentos são respondidos na hora, sem nuvem; o raciocínio dos modelos vem desligado por padrão e os modelos de voz já são pré-carregados ao abrir o desktop.
 - **Palavra de ativação**: diga **"Sexta"** ou **"Sexta-Feira"** — sem tocar em nada.
 - **Orbe flutuante** no desktop (arrastável, sempre no topo; **clique no orbe para falar sem dizer "Sexta"**) + ícone na bandeja + legenda em pílula escura. As cores indicam o estado: carmim (ociosa), ciano (ouvindo), violeta (pensando) e âmbar (falando).
 - **Equipe de especialistas**: orquestrador delega para pesquisador, programador, revisor, navegador, operador e analista.
@@ -95,10 +96,12 @@ Na raiz do repositório (modo desenvolvimento) ou em `~/.sexta/.env` (instalado)
 |---|---|
 | `NVIDIA_API_KEY` | Chave grátis da NVIDIA NIM (cérebro principal) |
 | `SEXTA_MODEL` | Modelo NVIDIA (padrão `nvidia/nemotron-3.5-lightning-30b-a3b`) |
+| `SEXTA_NVIDIA_REASONING` | Esforço de raciocínio da NVIDIA: `none` (padrão, resposta imediata), `low`, `medium`, `high` ou `auto` |
 | `SEXTA_PROVIDER` | `auto` (padrão), `nvidia`, `openrouter`, `gemini` ou `ollama` |
 | `OPENROUTER_API_KEY` / `SEXTA_OPENROUTER_MODEL` | Fallback opcional na OpenRouter (padrão `openrouter/free`) |
 | `GEMINI_API_KEY` / `SEXTA_GEMINI_MODEL` | Fallback opcional no Google Gemini (endpoint compatível OpenAI) |
 | `OLLAMA_HOST` / `SEXTA_OLLAMA_MODEL` | Cérebro local (padrão `http://127.0.0.1:11434`, `qwen3.5:2b`) |
+| `SEXTA_OLLAMA_THINK` | `0` (padrão) respostas rápidas sem raciocínio do qwen3.5; `1` deixa pensar |
 | `SEXTA_VOICE` | Voz Edge TTS masculina (padrão `pt-BR-AntonioNeural`) |
 | `SEXTA_PIPER_VOICE` | Voz local masculina (padrão `pt_BR-faber-medium`) |
 | `SEXTA_STT_MODEL` | Modelo Whisper local (`tiny`, `base`, `small`, `medium`) |

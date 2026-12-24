@@ -8,6 +8,8 @@ uma tarefa a um especialista (pesquisador, programador, revisor, etc.).
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from datetime import datetime
 
 from . import memory, tools
@@ -183,14 +185,78 @@ def run_agent(role: str, task: str, max_turns: int = 10, depth: int = 0) -> str:
     return "(a agente parou apos muitas rodadas; tente dividir a tarefa)"
 
 
+_TIME_Q = re.compile(
+    r"^(?:(?:que|quantas)\s+horas(?:\s+(?:sao|agora|tem|e|eh|sao agora))?"
+    r"|horas?|tem\s+horas|qual\s+(?:e\s+)?a\s+hora|me\s+diga\s+as\s+horas)[?!.\s]*$"
+)
+_DATE_Q = re.compile(
+    r"^(?:(?:que|qual)\s+(?:dia|data)(?:\s+(?:e|eh|de))?(?:\s+hoje)?"
+    r"|hoje\s+(?:e|eh)\s+(?:que|qual)\s+(?:dia|data)"
+    r"|(?:dia|data)\s+de\s+hoje)[?!.\s]*$"
+)
+_PREFIX = re.compile(r"^(?:oi+|ei+|sexta(?:-feira)?|por favor|me diga|me fala|me fale)[,\s]+")
+_SMALL = {"oi", "ola", "ei", "e ai", "bom dia", "boa tarde", "boa noite", "teste", "teste de voz",
+          "hey", "sexta", "sexta-feira", "sexta feira"}
+_THANKS = {"obrigado", "obrigada", "valeu", "muito obrigado", "muito obrigada", "brigado", "brigada"}
+_MONTHS_PT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+              "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+
+def _plain(text: str) -> str:
+    s = unicodedata.normalize("NFKD", text.lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s).strip(" ?.!,")
+
+
+def _quick_reply(text: str) -> str | None:
+    """Respostas instantaneas (sem nuvem/modelo) para hora, data e cumprimentos."""
+    raw = _plain(text)
+    if not raw or len(raw) > 60:
+        return None
+    if raw in _SMALL:
+        if raw in ("oi", "ola", "ei", "e ai", "hey"):
+            return "Olá, senhor. Estou à disposição."
+        if raw == "bom dia":
+            return "Bom dia, senhor. Em que posso ajudar?"
+        if raw == "boa tarde":
+            return "Boa tarde, senhor. Em que posso ajudar?"
+        if raw == "boa noite":
+            return "Boa noite, senhor. Em que posso ajudar?"
+        return "Estou ouvindo, senhor. Pode falar."
+    if raw in _THANKS:
+        return "De nada, senhor."
+    body = _PREFIX.sub("", raw).strip(" ?.!,")
+    while _PREFIX.match(body):
+        body = _PREFIX.sub("", body).strip(" ?.!,")
+    now = datetime.now()
+    if _TIME_Q.match(body):
+        h, m = now.hour, now.minute
+        if m == 0:
+            return ("É 1 hora em ponto, senhor." if h == 1 else f"São {h} horas em ponto, senhor.")
+        if h == 0:
+            return f"É meia-noite e {m} minutos, senhor."
+        if h == 1:
+            return f"É 1 hora e {m} minutos, senhor."
+        return f"São {h} horas e {m} minutos, senhor."
+    if _DATE_Q.match(body):
+        dias = _WEEKDAYS[now.weekday()]
+        return f"Hoje é {dias}, {now.day} de {_MONTHS_PT[now.month - 1]} de {now.year}, senhor."
+    return None
+
+
 def converse(text: str, session: str = "default") -> str:
     """Conversa completa: historico da sessao + orquestrador + memoria."""
-    hist = memory.recent_episodes(session, limit=8)
-    context = ""
-    if hist:
-        lines = [f"{'Usuario' if m['role'] == 'usuario' else 'Sexta-Feira'}: {m['text']}" for m in hist]
-        context = "Historico recente da conversa:\n" + "\n".join(lines) + "\n\n"
-    reply = run_agent("orquestrador", context + text)
+    quick = _quick_reply(text)
+    if quick:
+        log.info("Resposta rapida local (%r)", text[:60])
+        reply = quick
+    else:
+        hist = memory.recent_episodes(session, limit=8)
+        context = ""
+        if hist:
+            lines = [f"{'Usuario' if m['role'] == 'usuario' else 'Sexta-Feira'}: {m['text']}" for m in hist]
+            context = "Historico recente da conversa:\n" + "\n".join(lines) + "\n\n"
+        reply = run_agent("orquestrador", context + text)
     memory.add_episode(session, "usuario", text)
     memory.add_episode(session, "sexta", reply)
     return reply

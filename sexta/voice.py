@@ -101,6 +101,16 @@ def _piper():
         return _tts
 
 
+def prewarm() -> None:
+    """Carrega Piper e Whisper em segundo plano para a primeira resposta sair rapido."""
+    try:
+        _piper()
+        _whisper()
+        log.info("Modelos de voz prontos (Piper + Whisper)")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Nao consegui pre-carregar os modelos de voz: %s", exc)
+
+
 def transcribe(audio: np.ndarray) -> str:
     """float32 mono 16 kHz -> texto em portugues (string vazia se nada)."""
     audio = audio.astype(np.float32)
@@ -113,9 +123,10 @@ def transcribe(audio: np.ndarray) -> str:
     segs, _ = _whisper().transcribe(
         audio,
         language="pt",
-        beam_size=5,
+        beam_size=3,
         vad_filter=False,  # VAD descartava gatilhos curtos ("Sexta") como silencio
         condition_on_previous_text=False,
+        without_timestamps=True,
     )
     parts: list[str] = []
     for seg in segs:
@@ -242,12 +253,68 @@ def play(audio: np.ndarray, rate: int | None = None) -> None:
         sd.wait()
 
 
+def _speech_chunks(text: str, max_chars: int = 220) -> list[str]:
+    """Quebra a resposta em frases para comecar a falar antes de sintetizar tudo."""
+    parts = [p.strip() for p in re.split(r"(?<=[.!?;:])\s+", text) if p.strip()]
+    chunks: list[str] = []
+    cur = ""
+    for part in parts:
+        if cur and len(cur) + len(part) + 1 > max_chars:
+            chunks.append(cur)
+            cur = part
+        else:
+            cur = (cur + " " + part).strip()
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def speak(text: str) -> None:
-    """Fala em voz alta (local, offline). Limpa markdown antes de sintetizar."""
+    """Fala em voz alta (local, offline). Sintetiza a proxima frase enquanto a atual toca."""
     clean = clean_for_speech(text)
     if not clean:
         return
-    play(synth(clean))
+    chunks = _speech_chunks(clean)
+    if len(chunks) == 1:
+        play(synth(chunks[0]))
+        return
+    import sounddevice as sd
+
+    rate = _piper_rate()
+    device = find_output_device()
+    with _play_lock:
+        audio = synth(chunks[0])
+        for chunk in chunks[1:]:
+            if not len(audio):
+                audio = synth(chunk)
+                continue
+            sd.play(audio, samplerate=rate, device=device)
+            audio = synth(chunk)  # sintetiza a proxima enquanto a frase atual toca
+            sd.wait()
+        if len(audio):
+            sd.play(audio, samplerate=rate, device=device)
+            sd.wait()
+
+
+def synth_wav(text: str) -> bytes:
+    """Texto -> WAV 16-bit mono com a voz local (usado no painel web, sem nuvem)."""
+    import io
+    import wave
+
+    clean = clean_for_speech(text)
+    if not clean:
+        return b""
+    audio = synth(clean)
+    if not len(audio):
+        return b""
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(_piper_rate())
+        w.writeframes(pcm.tobytes())
+    return buf.getvalue()
 
 
 def edge_mp3(text: str, voice: str | None = None) -> bytes:
@@ -377,7 +444,7 @@ def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: fl
                 if not noise_ready:
                     noise = max(rms, 4.0)
                     noise_ready = True
-                need = max(noise * 3.2, 28.0)
+                need = max(noise * 3.2, 42.0)
                 waited += len(chunk) / SR
                 pre.append(chunk)
                 del pre[:-16]  # ~1.0 s antes do gatilho (nao corta o inicio da palavra)
@@ -403,4 +470,4 @@ def listen_once(max_s: float = 12.0, silence_s: float = 0.9, start_timeout_s: fl
 
 
 def listen_sentence() -> str:
-    return transcribe(listen_once())
+    return transcribe(listen_once(silence_s=0.55))

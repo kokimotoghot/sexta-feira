@@ -18,6 +18,7 @@ Ponte para o outro programa do usuario (protegida por X-API-Key se SEXTA_API_TOK
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import threading
 from contextlib import asynccontextmanager
@@ -139,6 +140,16 @@ async def tts(text: str) -> Response:
     text = text.strip()[:600]
     if not text:
         return Response(status_code=400)
+    # 1) voz local Piper (WAV): rapida, offline e gratis
+    try:
+        from . import voice
+
+        wav = await asyncio.to_thread(voice.synth_wav, text)
+        if wav:
+            return Response(wav, media_type="audio/wav")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("TTS local (Piper) falhou, tentando Edge: %s", exc)
+    # 2) fallback: Edge TTS (MP3, nuvem)
     audio = bytearray()
     try:
         communicate = edge_tts.Communicate(text, config.VOICE)

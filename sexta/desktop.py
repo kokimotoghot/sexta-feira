@@ -34,7 +34,7 @@ log = get_logger("sexta.desktop")
 
 # Grafias que o Whisper costuma produzir para "Sexta"/"Sexta-Feira".
 WAKE = re.compile(
-    r"\b(sexta[\s-]?feira|sextafeira|sexta|sesta[\s-]?feira|sesta|friday|fridei)\b[\s,.!?]*",
+    r"\b(sexta[\s-]?feira|sextafeira|sexta|sesta[\s-]?feira|sesta|seja[\s-]?feira|friday|fridei)\b[\s,.!?]*",
     re.I,
 )
 STOP = re.compile(r"^\W*(pare|para|quieto|quieta|dorme|chega|silencio|silêncio)\b", re.I)
@@ -381,6 +381,7 @@ def _safe_say(text: str) -> None:
 
 def main() -> None:
     scheduler.start_scheduler()
+    threading.Thread(target=voice.prewarm, name="sexta-prewarm", daemon=True).start()
     panel_url = f"http://{config.HOST}:{config.PORT}"
     if config.DESKTOP_SERVER:
         try:

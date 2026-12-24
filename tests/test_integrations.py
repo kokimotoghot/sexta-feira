@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sexta import config, integrations, notify
+from sexta import brain, config, integrations, notify
 
 
 class FakeResp:

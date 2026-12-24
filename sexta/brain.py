@@ -35,6 +35,7 @@ def _openai_compatible(
     tools: list[dict] | None,
     temperature: float,
     max_tokens: int,
+    extra: dict[str, Any] | None = None,
 ) -> dict:
     payload: dict[str, Any] = {
         "model": model,
@@ -42,6 +43,8 @@ def _openai_compatible(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if extra:
+        payload.update(extra)
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
@@ -53,6 +56,16 @@ def _openai_compatible(
             json=payload,
             timeout=_TIMEOUT,
         )
+        if r.status_code == 400 and extra and "Unsupported" in r.text:
+            # modelo sem suporte a esses parametros (ex.: reasoning_effort): tenta limpo
+            for key in extra:
+                payload.pop(key, None)
+            r = httpx.post(
+                f"{base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=_TIMEOUT,
+            )
         if r.status_code >= 400:
             raise BrainError(f"{name} HTTP {r.status_code}: {r.text[:300]}")
         data = r.json()
@@ -71,6 +84,7 @@ def _ollama(model: str, messages: list[dict], tools: list[dict] | None,
         "messages": messages,
         "stream": False,
         "options": {"temperature": temperature, "num_predict": max_tokens},
+        "think": config.OLLAMA_THINK,
     }
     if tools:
         payload["tools"] = tools
@@ -109,10 +123,14 @@ def _normalize_message(msg: dict) -> dict:
 
 def _candidates() -> list[tuple[str, Callable[..., dict]]]:
     """Monta a fila de provedores conforme chaves configuradas."""
+    extra_nvidia: dict[str, Any] = {}
+    if config.NVIDIA_REASONING and config.NVIDIA_REASONING not in ("auto", "default"):
+        extra_nvidia["reasoning_effort"] = config.NVIDIA_REASONING
+
     def call_nvidia(messages, tools, temperature, max_tokens):
         return _openai_compatible(
             "nvidia", config.NVIDIA_BASE_URL, config.NVIDIA_API_KEY, config.MODEL,
-            messages, tools, temperature, max_tokens,
+            messages, tools, temperature, max_tokens, extra=extra_nvidia,
         )
 
     def call_openrouter(messages, tools, temperature, max_tokens):

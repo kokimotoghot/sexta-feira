@@ -53,6 +53,9 @@ DATA.mkdir(parents=True, exist_ok=True)
 NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
 NVIDIA_BASE_URL = os.environ.get("SEXTA_NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
 MODEL = os.environ.get("SEXTA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+# Esforco de raciocinio dos modelos NVIDIA: "none" responde na hora (padrao);
+# use "low"/"medium"/"high" para tarefas dificeis, ou "auto" para o padrao do modelo.
+NVIDIA_REASONING = os.environ.get("SEXTA_NVIDIA_REASONING", "none").strip().lower()
 
 # --- Provedores opcionais ---
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
@@ -66,6 +69,8 @@ GEMINI_MODEL = os.environ.get("SEXTA_GEMINI_MODEL", "gemini-2.5-flash")
 # --- Cerebro local (Ollama) ---
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.environ.get("SEXTA_OLLAMA_MODEL", "qwen3.5:2b")
+# false = respostas rapidas (sem cadeia de raciocinio do qwen3.5); true = deixa pensar
+OLLAMA_THINK = flag("SEXTA_OLLAMA_THINK", False)
 
 # auto | nvidia | openrouter | gemini | ollama
 PROVIDER = os.environ.get("SEXTA_PROVIDER", "auto").strip().lower()
