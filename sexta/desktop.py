@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMenu,
+    QMessageBox,
     QSystemTrayIcon,
     QWidget,
 )
@@ -145,9 +146,10 @@ class Orb(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(self.SIZE, self.SIZE)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Sexta-Feira — clique para falar, arraste para mover")
+        self.setToolTip("Sexta-Feira — clique para falar, arraste para mover, botão direito para configurações")
         self.bridge = bridge
         self.caption = caption
+        self.menu: QMenu | None = None
         self.mode = "idle"
         self.angle = 0.0
         self.phase = 0.0
@@ -259,6 +261,10 @@ class Orb(QWidget):
     def leaveEvent(self, _ev) -> None:
         self._hover = False
         self.update()
+
+    def contextMenuEvent(self, ev) -> None:
+        if self.menu is not None:
+            self.menu.exec(ev.globalPos())
 
     def mousePressEvent(self, ev) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:
@@ -442,6 +448,18 @@ def main() -> None:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def open_settings() -> None:
+        from . import settings_ui
+
+        def saved(_result: dict) -> None:
+            bridge.caption.emit("Configurações salvas e aplicadas, senhor.")
+
+        try:
+            settings_ui.open_settings(parent=None, on_saved=saved)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Erro ao abrir configuracoes")
+            QMessageBox.warning(None, "Configurações", f"Não foi possível abrir: {exc}")
+
     tray = QSystemTrayIcon(tray_icon())
     menu = QMenu()
     act_listen = QAction("Ouvir agora (sem dizer 'Sexta')")
@@ -450,18 +468,23 @@ def main() -> None:
         act_listen.triggered.connect(loop.force.set)
     act_text = QAction("Digitar comando...")
     act_text.triggered.connect(ask_text)
+    act_settings = QAction("Configurações...")
+    act_settings.triggered.connect(open_settings)
     act_panel = QAction("Abrir painel web")
     act_panel.triggered.connect(lambda: webbrowser.open(panel_url))
     act_quit = QAction("Sair")
     act_quit.triggered.connect(app.quit)
     menu.addAction(act_listen)
     menu.addAction(act_text)
+    menu.addSeparator()
+    menu.addAction(act_settings)
     menu.addAction(act_panel)
     menu.addSeparator()
     menu.addAction(act_quit)
     tray.setContextMenu(menu)
     tray.setToolTip("Sexta-Feira — clique para falar")
     tray.show()
+    orb.menu = menu
 
     app.exec()
     if loop is not None:

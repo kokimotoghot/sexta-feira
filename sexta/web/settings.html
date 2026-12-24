@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0b10" />
+  <title>Configurações — Sexta-Feira</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="settings-body">
+  <main class="settings-main">
+    <header class="settings-head">
+      <a class="back" href="/">← Voltar ao painel</a>
+      <h1>Configurações</h1>
+      <p class="sub">Ajuste voz, cérebro, integrações e sistema. Tudo é salvo no arquivo de configuração e aplicado na hora.</p>
+    </header>
+
+    <details id="tokenPanel" class="card token-panel">
+      <summary>Token da API (opcional)</summary>
+      <label for="token">Só é necessário se o senhor gerou um token com <code>sexta token</code>.</label>
+      <div class="row">
+        <input id="token" type="password" placeholder="X-API-Key" autocomplete="off" />
+        <button id="tokenSave" type="button">Usar token</button>
+      </div>
+      <p class="hint">O token fica guardado somente neste navegador. No painel local (127.0.0.1) normalmente não é preciso.</p>
+    </details>
+
+    <div id="tabs" class="tabs" role="tablist"></div>
+    <div id="panels"></div>
+
+    <div class="card actions-bar">
+      <div class="actions-row">
+        <button id="btnTestVoice" type="button">Testar voz no computador</button>
+        <button id="btnTestNotify" type="button">Testar notificações</button>
+        <span class="spacer"></span>
+        <button id="btnSave" type="button" class="primary">Salvar configurações</button>
+      </div>
+      <div id="status" class="status" role="status"></div>
+    </div>
+  </main>
+  <script src="/static/settings.js"></script>
+</body>
+</html>

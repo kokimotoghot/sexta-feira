@@ -16,6 +16,7 @@
 - **Equipe de especialistas**: orquestrador delega para pesquisador, programador, revisor, navegador, operador e analista.
 - **Ferramentas reais** (30+): terminal PowerShell, leitura/gravação de arquivos, abrir apps/URLs, busca web, leitura de páginas, navegador real (Playwright), PDF/Word/Excel, área de transferência, screenshot, mouse/teclado, memória, lembretes, clima, agenda, notas, casa inteligente e notificações.
 - **Integrações grátis** (todas opcionais): push no celular com **ntfy.sh**, **Discord** (webhook), clima **Open-Meteo** (sem chave), agenda **.ics** (Google Agenda/Outlook/Nextcloud), **Home Assistant** e notas markdown (inclusive cofre **Obsidian**).
+- **Menu de configurações** no **desktop** (ícone da bandeja → *Configurações...* ou **botão direito no orbe**) e no **painel web** (engrenagem no canto ou `/settings`): voz e microfone, cérebro, integrações e sistema. Salva no `.env` mantendo comentários, mascara chaves/tokens e aplica na hora o que não exige reiniciar.
 - **Voz sob controle**: `sexta mic-test` testa microfone, nível e transcrição; `sexta audio-devices` lista as saídas de som e `SEXTA_OUTPUT_DEVICE` escolhe onde a voz toca.
 - **Utilitários**: `sexta token` gera o token da API, `sexta autostart on/off` inicia o desktop junto com o Windows, `sexta notify-test` testa todos os canais de aviso de uma vez.
 - **Memória em camadas** em SQLite: perfil, preferências, fatos, projetos, histórico de conversa e lembretes.
@@ -84,7 +85,9 @@ No **desktop**: diga *"Sexta, que horas são?"*, *"Sexta, abra o bloco de notas"
 
 > **Dica de voz:** se a sua saída padrão for fones de ouvido, a Sexta fala neles; para ouvir em outro aparelho, rode `sexta audio-devices` e defina `SEXTA_OUTPUT_DEVICE=<índice ou parte do nome>` no `.env` (ex.: `SEXTA_OUTPUT_DEVICE=Alto-falantes`). No primeiro uso o Windows pode pedir permissão de microfone — aceite em *Configurações > Privacidade e segurança > Microfone*. O `mic-test --loopback` só capta se o som sair por um alto-falante audível pelo microfone.
 
-No **painel web** (`sexta serve`): abra <http://127.0.0.1:8100> — clique na orbe ou no microfone, ou digite. Funciona como PWA no celular quando o painel estiver acessível em HTTPS.
+No **painel web** (`sexta serve`): abra <http://127.0.0.1:8100> — clique na orbe ou no microfone, ou digite. Funciona como PWA no celular quando o painel estiver acessível em HTTPS. Clique na **engrenagem** (ou abra `/settings`) para configurar tudo pelo navegador, inclusive testar a voz no computador e as notificações.
+
+No **desktop**, clique com o **botão direito no orbe** (ou use o ícone da bandeja → *Configurações...*) para abrir a janela de configurações com abas de voz, cérebro, integrações e sistema. Se o senhor definir `SEXTA_API_TOKEN` (com `sexta token`), o painel web pede o token na tela de configurações — informe-o no campo *Token da API*.
 
 ---
 
@@ -106,6 +109,7 @@ Na raiz do repositório (modo desenvolvimento) ou em `~/.sexta/.env` (instalado)
 | `SEXTA_PIPER_VOICE` | Voz local masculina (padrão `pt_BR-faber-medium`) |
 | `SEXTA_STT_MODEL` | Modelo Whisper local (`tiny`, `base`, `small`, `medium`) |
 | `SEXTA_OUTPUT_DEVICE` | Saída de som da voz: índice ou parte do nome (`4`, `Alto-falantes`, `LG TV`); vazio = padrão do sistema |
+| `SEXTA_INPUT_DEVICE` | Microfone para ouvir "Sexta": índice ou parte do nome; vazio = padrão do Windows |
 | `SEXTA_HOST` / `SEXTA_PORT` | Endereço do painel/API (padrão `127.0.0.1:8100`) |
 | `SEXTA_API_TOKEN` | Token exigido em `/api/v1/*` (envie em `X-API-Key`); gere com `sexta token` |
 | `SEXTA_WEBHOOK_URL` | URL que a Sexta chama quando precisa avisar/ordenar outro programa |
@@ -173,6 +177,10 @@ Se `SEXTA_API_TOKEN` estiver definido, envie o header `X-API-Key: <token>`. CORS
 | `DELETE` | `/api/v1/reminders/{id}` | Cancela lembrete |
 | `POST` | `/api/v1/webhook-test` | Testa o envio para `SEXTA_WEBHOOK_URL` |
 | `GET` | `/api/v1/status` | Provedores, ferramentas, papéis e integrações configuradas |
+| `GET` | `/api/v1/settings` | Configurações atuais (chaves/tokens sempre mascarados) |
+| `PUT` | `/api/v1/settings` | Salva e aplica configurações: `{"values": {...}, "clear": ["NVIDIA_API_KEY"]}` |
+| `POST` | `/api/v1/settings/test-voice` | Toca uma frase de teste no computador (`{"device": "4"}` opcional) |
+| `GET` | `/settings` | Tela de configurações do painel web |
 | `GET` | `/health` | Status público simples |
 
 Exemplo (PowerShell ou terminal):
@@ -230,7 +238,7 @@ Para acessar de fora com segurança (celular, outro PC, Vercel): exponha a porta
 
 - Nunca commite `.env` nem `data/` — o `.gitignore` já bloqueia.
 - `run_shell` recusa padrões destrutivos; `delete_path` exige `SEXTA_ALLOW_DANGEROUS=1`.
-- Ao expor o painel/API fora do `localhost`, defina `SEXTA_API_TOKEN` (e prefira HTTPS).
+- Ao expor o painel/API fora do `localhost`, defina `SEXTA_API_TOKEN` (e prefira HTTPS). As rotas `/api/v1/settings` exigem esse token e nunca devolvem chaves ou tokens em texto puro.
 - O bot do Telegram só atende chats em `SEXTA_TELEGRAM_ALLOWED_IDS`.
 - Ferramentas que controlam mouse/teclado e navegador rodam no seu PC com os seus privilégios — use com consciência.
 
@@ -251,7 +259,9 @@ sexta-feira/
 │  ├─ scheduler.py     lembretes em segundo plano
 │  ├─ voice.py         STT local (faster-whisper) + TTS local (Piper), saída e microfone
 │  ├─ desktop.py       orbe flutuante PyQt6 + bandeja + wake word "Sexta"
-│  ├─ server.py        FastAPI: painel/PWA, /chat, /tts, /api/v1/*
+│  ├─ settings.py      schema/leitura/gravação segura do .env (desktop + web)
+│  ├─ settings_ui.py   janela de configurações do desktop (PyQt6)
+│  ├─ server.py        FastAPI: painel/PWA, /chat, /tts, /settings, /api/v1/*
 │  ├─ telegram_bot.py  bot do Telegram
 │  ├─ cli.py           comando `sexta`
 │  └─ web/             interface web (PWA)

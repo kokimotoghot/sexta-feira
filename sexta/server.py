@@ -2,8 +2,9 @@
 
 Endpoints publicos do painel:
     GET  /            painel web
+    GET  /settings    tela de configuracoes do painel
     POST /chat        conversa {text, session}
-    GET  /tts?text=   voz masculina pt-BR (Edge TTS, MP3)
+    GET  /tts?text=   voz masculina pt-BR (Piper local; Edge TTS como reserva)
     GET  /health      status basico
 
 Ponte para o outro programa do usuario (protegida por X-API-Key se SEXTA_API_TOKEN):
@@ -14,6 +15,9 @@ Ponte para o outro programa do usuario (protegida por X-API-Key se SEXTA_API_TOK
     DELETE /api/v1/reminders/{id}
     POST   /api/v1/webhook-test dispara um ping no SEXTA_WEBHOOK_URL
     GET    /api/v1/status       provedores, ferramentas e papeis
+    GET    /api/v1/settings     configuracoes atuais (segredos mascarados)
+    PUT    /api/v1/settings     valida, salva no .env e aplica na hora
+    POST   /api/v1/settings/test-voice  toca uma frase de teste no PC
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import secrets
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import Any
 
 import edge_tts
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -31,7 +36,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import NAME, __version__, agents, brain, config, integrations, memory, notify, scheduler, tools
+from . import NAME, __version__, agents, brain, config, integrations, memory, notify, scheduler, settings, tools
 from .log import get_logger
 
 log = get_logger("sexta.server")
@@ -88,10 +93,25 @@ class ReminderIn(BaseModel):
     when: str
 
 
+class SettingsIn(BaseModel):
+    values: dict[str, Any] = {}
+    clear: list[str] = []
+
+
+class VoiceTestIn(BaseModel):
+    device: str | None = None
+    text: str | None = None
+
+
 # ------------------------------------------------------------------ painel
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(config.WEB / "index.html")
+
+
+@app.get("/settings")
+def settings_page() -> FileResponse:
+    return FileResponse(config.WEB / "settings.html")
 
 
 @app.get("/sw.js")
@@ -229,6 +249,37 @@ def api_webhook_test() -> dict:
         return {"ok": False, "error": "SEXTA_WEBHOOK_URL nao configurada"}
     sent = notify.send_webhook("ping", {"message": "Teste de integracao da Sexta-Feira."})
     return {"ok": sent}
+
+
+@app.get("/api/v1/settings", dependencies=[Depends(require_token)])
+def api_settings_get() -> dict:
+    return settings.public_payload()
+
+
+@app.put("/api/v1/settings", dependencies=[Depends(require_token)])
+def api_settings_put(body: SettingsIn) -> JSONResponse:
+    try:
+        result = settings.apply_updates(body.values, body.clear)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Erro ao salvar configuracoes")
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    return JSONResponse(result)
+
+
+@app.post("/api/v1/settings/test-voice", dependencies=[Depends(require_token)])
+def api_settings_test_voice(body: VoiceTestIn | None = None) -> JSONResponse:
+    from . import voice
+
+    text = ((body.text if body else None) or "").strip() or "Teste de voz da Sexta-Feira, senhor."
+    device = body.device if body else None
+    try:
+        voice.speak(text[:300], device_wanted=device)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Teste de voz falhou: %s", exc)
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    return JSONResponse({"ok": True, "message": "Voz reproduzida no computador."})
 
 
 # ------------------------------------------------------------------ estaticos

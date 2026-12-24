@@ -92,6 +92,15 @@ def disable() -> str:
     return f"Autostart nao suportado automaticamente em {system}."
 
 
+def is_enabled() -> bool:
+    system = platform.system()
+    if system == "Windows":
+        return _windows_status()[0]
+    if system == "Linux":
+        return LINUX_DESKTOP.exists()
+    return False
+
+
 def status_text() -> str:
     system = platform.system()
     if system == "Windows":

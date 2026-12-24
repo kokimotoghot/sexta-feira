@@ -111,6 +111,23 @@ def prewarm() -> None:
         log.warning("Nao consegui pre-carregar os modelos de voz: %s", exc)
 
 
+def reset_devices() -> None:
+    """Esquece a saida/entrada escolhidas (apos mudar a configuracao)."""
+    global _output_device, _output_resolved, _input_device, _input_checked
+    _output_device = None
+    _output_resolved = False
+    _input_device = None
+    _input_checked = False
+
+
+def reset_models() -> None:
+    """Descarrega Piper/Whisper para recarregar com o modelo novo na proxima fala/escuta."""
+    global _stt, _tts
+    with _lock:
+        _stt = None
+        _tts = None
+
+
 def transcribe(audio: np.ndarray) -> str:
     """float32 mono 16 kHz -> texto em portugues (string vazia se nada)."""
     audio = audio.astype(np.float32)
@@ -173,18 +190,15 @@ def _can_open_output(index: int) -> bool:
         return False
 
 
-def find_output_device() -> int | None:
-    """Saida para falar: SEXTA_OUTPUT_DEVICE (indice ou parte do nome) ou padrao do sistema."""
-    global _output_device, _output_resolved
-    if _output_resolved:
-        return _output_device
+def _resolve_output_device(wanted: str, warn: bool = True) -> int | None:
+    """Indice de saida para o valor de SEXTA_OUTPUT_DEVICE (vazio = padrao)."""
     try:
         import sounddevice as sd
 
         devices = sd.query_devices()
         if isinstance(devices, dict):
             devices = [devices]
-        wanted = config.OUTPUT_DEVICE.strip()
+        wanted = (wanted or "").strip()
         if wanted:
             chosen: int | None = None
             if wanted.isdigit():
@@ -204,27 +218,72 @@ def find_output_device() -> int | None:
                 if matches:
                     chosen = matches[0]
             if chosen is not None and _can_open_output(chosen):
-                _output_device = chosen
-                _output_resolved = True
-                log.info("Saida de voz selecionada: %s (%s)", chosen, devices[chosen].get("name"))
+                if warn:
+                    log.info("Saida de voz selecionada: %s (%s)", chosen, devices[chosen].get("name"))
                 return chosen
-            log.warning("SEXTA_OUTPUT_DEVICE=%r nao encontrado; usando a saida padrao", wanted)
+            if warn:
+                log.warning("SEXTA_OUTPUT_DEVICE=%r nao encontrado; usando a saida padrao", wanted)
         try:
             default = sd.default.device[1]
         except Exception:  # noqa: BLE001
             default = -1
         if default is not None and int(default) >= 0 and _can_open_output(int(default)):
-            _output_device = int(default)
-            _output_resolved = True
-            return _output_device
+            return int(default)
         for i, d in enumerate(devices):
             if int(d.get("max_output_channels", 0) or 0) > 0 and _can_open_output(i):
-                _output_device = i
-                _output_resolved = True
-                return _output_device
+                return i
     except Exception:  # noqa: BLE001
         pass
     return None
+
+
+def find_output_device() -> int | None:
+    """Saida para falar: SEXTA_OUTPUT_DEVICE (indice ou parte do nome) ou padrao do sistema."""
+    global _output_device, _output_resolved
+    if _output_resolved:
+        return _output_device
+    _output_device = _resolve_output_device(config.OUTPUT_DEVICE)
+    _output_resolved = True
+    return _output_device
+
+
+def _device_list(kind: str) -> list[dict]:
+    """Saidas (kind='out') ou microfones (kind='in') disponiveis, sem duplicar nomes."""
+    key = "max_output_channels" if kind == "out" else "max_input_channels"
+    try:
+        import sounddevice as sd
+
+        devices = sd.query_devices()
+        if isinstance(devices, dict):
+            devices = [devices]
+        apis = sd.query_hostapis()
+        out: list[dict] = []
+        seen: set[str] = set()
+        for i, d in enumerate(devices):
+            if int(d.get(key, 0) or 0) <= 0:
+                continue
+            name = str(d.get("name", "")).strip()
+            norm = name.lower()
+            if norm in seen:
+                continue
+            seen.add(norm)
+            api = ""
+            try:
+                api = str(apis[int(d.get("hostapi", -1))].get("name", ""))
+            except Exception:  # noqa: BLE001
+                pass
+            out.append({"value": str(i), "name": name, "label": f"{i} — {name}" + (f" ({api})" if api else "")})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def list_output_devices() -> list[dict]:
+    return _device_list("out")
+
+
+def list_input_devices() -> list[dict]:
+    return _device_list("in")
 
 
 def output_info() -> dict:
@@ -269,19 +328,32 @@ def _speech_chunks(text: str, max_chars: int = 220) -> list[str]:
     return chunks
 
 
-def speak(text: str) -> None:
-    """Fala em voz alta (local, offline). Sintetiza a proxima frase enquanto a atual toca."""
+def speak(text: str, device_wanted: str | None = None) -> None:
+    """Fala em voz alta (local, offline). Sintetiza a proxima frase enquanto a atual toca.
+
+    device_wanted: indice/nome para testar uma saida sem salvar (None = configuracao atual).
+    """
     clean = clean_for_speech(text)
     if not clean:
         return
     chunks = _speech_chunks(clean)
+    device = (
+        find_output_device()
+        if device_wanted is None
+        else _resolve_output_device(device_wanted, warn=False)
+    )
     if len(chunks) == 1:
-        play(synth(chunks[0]))
+        with _play_lock:
+            audio = synth(chunks[0])
+            if len(audio):
+                import sounddevice as sd
+
+                sd.play(audio, samplerate=_piper_rate(), device=device)
+                sd.wait()
         return
     import sounddevice as sd
 
     rate = _piper_rate()
-    device = find_output_device()
     with _play_lock:
         audio = synth(chunks[0])
         for chunk in chunks[1:]:
@@ -351,7 +423,7 @@ def _can_open_input(index: int) -> bool:
 
 
 def find_input_device() -> int | None:
-    """Indice de um microfone que realmente abre; padrao do Windows tem preferencia."""
+    """Indice de um microfone que realmente abre; SEXTA_INPUT_DEVICE tem preferencia."""
     global _input_device, _input_checked
     if _input_checked and _input_device is not None:
         return _input_device
@@ -366,6 +438,29 @@ def find_input_device() -> int | None:
         if isinstance(devices, dict):
             devices = [devices]
         candidates: list[int] = []
+        wanted = config.INPUT_DEVICE.strip()
+        if wanted:
+            matches: list[int] = []
+            if wanted.isdigit():
+                idx = int(wanted)
+                if idx < len(devices) and int(devices[idx].get("max_input_channels", 0) or 0) > 0:
+                    matches = [idx]
+            else:
+                needle = wanted.lower()
+                matches = [
+                    i
+                    for i, d in enumerate(devices)
+                    if int(d.get("max_input_channels", 0) or 0) > 0
+                    and needle in str(d.get("name", "")).lower()
+                ]
+                matches.sort(key=lambda i: (int(devices[i].get("hostapi", 99)), i))
+            for i in matches:
+                if _can_open_input(i):
+                    _input_device = i
+                    _input_checked = True
+                    log.info("Microfone selecionado: %s (%s)", i, devices[i].get("name"))
+                    return _input_device
+            log.warning("SEXTA_INPUT_DEVICE=%r nao encontrado; usando o padrao", wanted)
         if default is not None and int(default) >= 0:
             candidates.append(int(default))
         # microfones reais primeiro; "Mapeador de som" por ultimo

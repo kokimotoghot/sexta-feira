@@ -1,6 +1,6 @@
 // Service worker minimo: deixa o painel instalavel como PWA e guarda o shell.
-const CACHE = "sexta-shell-v1";
-const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/icon.svg", "/manifest.webmanifest"];
+const CACHE = "sexta-shell-v2";
+const SHELL = ["/", "/settings", "/static/style.css", "/static/app.js", "/static/settings.js", "/static/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
